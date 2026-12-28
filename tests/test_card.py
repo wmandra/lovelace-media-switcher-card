@@ -14,6 +14,16 @@ import struct
 import zlib
 
 
+def bands(colors, n=20):
+    """An n x n PNG made of vertical bands: colors is [(rgb, columns), ...]."""
+    row = b"".join(bytes(c) * k for c, k in colors)
+    raw = b"".join(b"\x00" + row for _ in range(n))
+    def chunk(k, d):
+        c = struct.pack(">I", len(d)) + k + d
+        return c + struct.pack(">I", zlib.crc32(k + d) & 0xFFFFFFFF)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", n, n, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+
+
 def solid(r, g, b, n=16, right=None, at=0.5):
     """An n x n PNG in one colour; with `right`, the columns from `at` on have that colour."""
     k = int(n * at)
@@ -137,19 +147,20 @@ EVALUATE = """async()=>{
 
   // ---- artwork
   const art=(x)=>({cls:x.shadowRoot.querySelector('.art').className,bg:x.shadowRoot.querySelector('.img').style.backgroundImage});
-  const ar=mk({players:[{entity:'media_player.spotify'}]});await tick();
-  out.art_default=art(ar);
+  const ar=mk({players:[{entity:'media_player.spotify',artwork:'cover'}]});await tick();
+  const ad=mk({players:[{entity:'media_player.spotify'}]});await tick();
+  out.art_default=art(ad);
   const af=mk({players:[{entity:'media_player.spotify',artwork:'full_cover'}]});await tick();
   out.art_full=art(af).cls;
   const am=mk({players:[{entity:'media_player.spotify',artwork:'material'}]});await tick();
   out.art_material=art(am).cls;
   const an=mk({players:[{entity:'media_player.spotify',artwork:'none'}]});await tick();
   out.art_none=art(an).cls;
-  const ao=mk({players:[{entity:'media_player.appletv'}]});await tick();
+  const ao=mk({players:[{entity:'media_player.appletv',artwork:'cover'}]});await tick();
   out.art_off=art(ao).cls;
   const ap=mk({players:[{entity:'media_player.appletv'}]},base({'media_player.appletv':S('playing',{entity_picture_local:'/local/a.jpg',entity_picture:'/remote.jpg'})}));await tick();
   out.art_local_wins=art(ap).bg;
-  const ag=mk({players:[{entity:'media_player.alexa'}]},base({'media_player.alexa':S('idle',{})}));await tick();
+  const ag=mk({players:[{entity:'media_player.alexa',artwork:'cover'}]},base({'media_player.alexa':S('idle',{})}));await tick();
   out.art_no_picture=art(ag).cls;
   const img=(x)=>x.shadowRoot.querySelector('.img');
   out.art_material_mask=(()=>{const m=cs(img(am),'maskImage')||cs(img(am),'webkitMaskImage');return /linear-gradient/.test(m)})();
@@ -176,6 +187,7 @@ EVALUATE = """async()=>{
   const mw=matCard('/art/white.png');await tick(300);
   const mc=(x)=>{const c=x.shadowRoot.querySelector('ha-card');return [c.style.backgroundColor,c.style.getPropertyValue('--primary-text-color'),cs(x.shadowRoot.querySelector('.ib'),'color')]};
   out.material_red=mc(mr);
+  out.material_secondary=mr.shadowRoot.querySelector('ha-card').style.getPropertyValue('--secondary-text-color');
   out.material_white=mc(mw);
   const me=matCard('/art/edge.png');await tick(300);
   const mg=matCard('/art/grey.png');await tick(300);
@@ -185,6 +197,8 @@ EVALUATE = """async()=>{
   const mm=matCard('/art/mid.png');await tick(300);
   out.material_whitish=mc(mh)[0];
   out.material_mid=mc(mm);
+  const ms=matCard('/art/shades.png');await tick(300);
+  out.material_shades=mc(ms);
   const mb=matCard('/art/missing.png');await tick(300);
   out.material_plain=mc(mb);
   mw.style.setProperty('--primary-text-color','rgb(1, 2, 3)');
@@ -458,6 +472,7 @@ async def main():
         await page.route("http://ha.test/art/grey.png", lambda r: r.fulfill(content_type="image/png", body=solid(120, 120, 120, right=(30, 90, 220), at=0.7), headers={"access-control-allow-origin": "*"}))
         await page.route("http://ha.test/art/whitish.png", lambda r: r.fulfill(content_type="image/png", body=solid(250, 250, 250, right=(150, 130, 120), at=0.7), headers={"access-control-allow-origin": "*"}))
         await page.route("http://ha.test/art/mid.png", lambda r: r.fulfill(content_type="image/png", body=solid(130, 130, 130), headers={"access-control-allow-origin": "*"}))
+        await page.route("http://ha.test/art/shades.png", lambda r: r.fulfill(content_type="image/png", body=bands([((20, 20, 20), 10), ((100, 100, 100), 5), ((255, 200, 0), 3), ((140, 140, 140), 2)]), headers={"access-control-allow-origin": "*"}))
         await page.route("http://ha.test/art/red.png", lambda r: r.fulfill(content_type="image/png", body=solid(200, 40, 40, right=(245, 245, 245), at=0.6), headers={"access-control-allow-origin": "*"}))
         await page.route("http://ha.test/art/white.png", lambda r: r.fulfill(content_type="image/png", body=solid(245, 245, 245), headers={"access-control-allow-origin": "*"}))
         await page.goto("http://card.test/")
@@ -491,20 +506,23 @@ async def main():
     t("native: text uses the theme colour, not the card's", o["native_text_color"], "rgb(238, 238, 238)")
     t("native: the injected style survives a re-render of the native card", o["style_survives_rerender"], True)
 
-    t("artwork default is cover: the image, filling the card with no fade", [o["art_default"]["cls"], o["art_default"]["bg"].startswith('url("http://ha.test/api/media_player_proxy/spotify'), o["art_cover_fills"]], ["art cover on", True, [True, True, "none"]])
+    t("artwork default is material; cover fills the card with no fade", [o["art_default"]["cls"], o["art_default"]["bg"].startswith('url("http://ha.test/api/media_player_proxy/spotify'), o["art_cover_fills"]], ["art material on", True, [True, True, "none"]])
     t("cover keeps the normal card height", o["art_cover_height"], [False, True])
     t("material: artwork at the right, square, fading into the card", [o["art_material"], o["art_material_mask"], o["art_material_square"]], ["art material on", True, True])
     t("full_cover: the card is as tall as it is wide and the art fills it", [o["art_full"], o["art_full_cover"]], ["art full_cover on", [True, True, True, True]])
     t("full_cover: a set height wins, and nothing grows while the player is off", [o["art_full_cover_height_set"], o["art_full_cover_off"]], [[False, 200], False])
     t("every shown artwork gets the faint gradient", [o["art_scrim"][1], o["art_scrim"][2], o["art_scrim_all"]], [True, True, [True, True]])
-    t("material: the card takes the artwork colour; light text on dark, plain card with no art colour yet", [o["material_red"][0], o["material_red"][1], o["material_red"][2]], ["rgb(200, 40, 40)", "#fff", "rgb(255, 255, 255)"])
-    t("source and player menus keep the theme text colour, not the material card colour", o["material_menu_text"], ["rgb(1, 2, 3)", "rgba(0,0,0,.87)"])
+    t("material: background is the most common colour, text the next one with enough contrast (as the native card)", o["material_red"], ["rgb(200, 40, 40)", "rgb(245, 245, 245)", "rgb(245, 245, 245)"])
+    t("source and player menus keep the theme text colour, not the material card colour", o["material_menu_text"], ["rgb(1, 2, 3)", "rgb(0, 0, 0)"])
     t("scrim option sets the gradient strength, defaults and per player", [o["art_scrim_option"], o["art_scrim_defaults"]], [True, "0.5"])
     t("material: the colour is the best-scoring one over the whole picture, not its left edge", o["material_edge"], "rgb(200, 40, 40)")
     t("material: the most common colour wins, even a dull one next to a small vivid one", o["material_grey"], "rgb(120, 120, 120)")
     t("material: a mostly near-white picture gets a light card", o["material_whitish"], "rgb(250, 250, 250)")
-    t("material: text is chosen by contrast (a mid grey gets dark text)", o["material_mid"][:2], ["rgb(130, 130, 130)", "rgba(0,0,0,.87)"])
-    t("material: dark text on a light artwork", [o["material_white"][0], o["material_white"][1]], ["rgb(245, 245, 245)", "rgba(0,0,0,.87)"])
+    t("material: with no contrasting colour in the picture, text is white on a dark card (YIQ under 200) as the native card does", o["material_mid"][:2], ["rgb(130, 130, 130)", "rgb(255, 255, 255)"])
+    t("material: secondary text uses the same colour", o["material_secondary"], "rgb(245, 245, 245)")
+    t("material: black text on a light picture with nothing contrasting", [o["material_white"][0], o["material_white"][1]], ["rgb(245, 245, 245)", "rgb(0, 0, 0)"]
+    )
+    t("material: a close shade of a failing colour is tried before the next different colour", o["material_shades"][:2], ["rgb(20, 20, 20)", "rgb(140, 140, 140)"])
     t("material: when the artwork cannot be read the theme stays", o["material_plain"][1], "")
     t("material: transparent keeps the theme and the text colours", o["material_transparent"], ["", "rgba(0, 0, 0, 0)"])
     t("material: colour is removed when the artwork goes", o["material_off_clears"], "")

@@ -53,7 +53,7 @@ Each entry under `players` takes these, and so does `defaults` for every player 
 | `entity` | required | A `media_player` entity (a plain entity id also works as the whole entry). |
 | `when` | none | Rules, see above. No `when` means the player always matches. |
 | `name` | the entity name | The title in the header. |
-| `artwork` | `cover` | `none`; `cover` (the picture fills the card at its normal height); `material` (the picture at the right, fading into a card that takes the picture's colour, with the text colour following); `full_cover` (the card grows to show the whole square picture; a `height` on the card wins). Every picture gets a faint gradient on top for the text. |
+| `artwork` | `material` | `none`; `cover` (the picture fills the card at its normal height); `material` (the picture at the right, fading into a card that takes the picture's colour, with the text colour following, the same way Home Assistant's own media card does); `full_cover` (the card grows to show the whole square picture; a `height` on the card wins). Every picture gets a gradient on top, see `scrim`. |
 | `scrim` | `0.35` | How dark the gradient over the picture is at its darkest (left edge), from `0` (none) to `1`. It fades to 15% of that at the right. |
 | `power` | `auto` | The power button at the top right. `auto` or `true` show it when the player supports it, `false` never. |
 | `source` | `auto` | The source picker (the chevron at the top right). Needs a source list. |

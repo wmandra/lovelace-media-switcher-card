@@ -8,11 +8,11 @@
 //
 //   type: custom:media-switcher-card
 //   defaults:                          # for every player that doesn't set its own
-//     artwork: cover
+//     artwork: material
 //   players:                           # first player whose rules match wins
 //     - entity: media_player.living_room_appletv
 //       when: { state_not: "off" }
-//       artwork: material
+//       artwork: cover
 //     - entity: media_player.spotify
 //       when: { attribute: source, state: [Living Room Group] }
 //       power: false
@@ -29,7 +29,7 @@
 // Player options (also allowed under `defaults`):
 //   name                       # the title in the card header
 //   icon                       # not used by this card; the tile uses it
-//   artwork: cover             # none | cover | material | full_cover
+//   artwork: material          # none | cover | material | full_cover
 //                              #   cover: fills the card at its normal height
 //                              #   material: artwork on the right, the card takes its colour
 //                              #   full_cover: the card grows to show the whole artwork
@@ -151,7 +151,7 @@ function normalize(config) {
       throw new Error(`media-switcher-card: ${where} needs a 'entity' that is a media_player.`);
     }
     const own = normalizeOptions(p, where);
-    const merged = { artwork: "cover", scrim: 0.35, power: true, source: true, volume: true, browse: true, more_info: true, ...defaults, ...own };
+    const merged = { artwork: "material", scrim: 0.35, power: true, source: true, volume: true, browse: true, more_info: true, ...defaults, ...own };
     return { entity: p.entity, ...merged, when: normalizeConditions(p.when, p.entity, where) };
   });
   return {
@@ -163,23 +163,75 @@ function normalize(config) {
   };
 }
 
-// The artwork's colour: group the pixels into colours (8 levels per channel)
-// and take the one that covers the most pixels, as the native media card and
-// mini-media-player do. Nothing is averaged across colours.
-function pickColor(data) {
-  const buckets = new Map();
-  for (let i = 0; i < data.length; i += 4) {
-    const key = ((data[i] >> 5) << 6) | ((data[i + 1] >> 5) << 3) | (data[i + 2] >> 5);
-    const b = buckets.get(key) || [0, 0, 0, 0];
-    b[0] += 1;
-    b[1] += data[i];
-    b[2] += data[i + 1];
-    b[3] += data[i + 2];
-    buckets.set(key, b);
+// The artwork's colours, picked the way Home Assistant's own media card does
+// (and mini-media-player): reduce the picture to 16 colours (median cut), take
+// the most common as the background, then the next most common one that has
+// enough contrast with it as the text colour (a close shade of a colour that
+// fails is tried too), else white or black.
+const CONTRAST_RATIO = 4.5;
+const SIMILAR = 150;
+
+function palette(data, count = 16) {
+  const px = [];
+  for (let i = 0; i < data.length; i += 4) px.push([data[i], data[i + 1], data[i + 2]]);
+  const range = (box) => {
+    const r = [0, 1, 2].map((c) => {
+      let lo = 255;
+      let hi = 0;
+      for (const p of box) {
+        if (p[c] < lo) lo = p[c];
+        if (p[c] > hi) hi = p[c];
+      }
+      return hi - lo;
+    });
+    const big = Math.max(...r);
+    return { big, channel: r.indexOf(big) };
+  };
+  let boxes = [px];
+  while (boxes.length < count) {
+    let pick = -1;
+    for (let i = 0; i < boxes.length; i += 1) {
+      if (boxes[i].length > 1 && range(boxes[i]).big > 0 && (pick < 0 || boxes[i].length > boxes[pick].length)) pick = i;
+    }
+    if (pick < 0) break;
+    const box = boxes[pick];
+    const { channel } = range(box);
+    const sorted = [...box].sort((p, q) => p[channel] - q[channel]);
+    let mid = sorted.length >> 1;
+    // Never split equal values apart: move the cut to a change in the channel.
+    while (mid < sorted.length && mid > 0 && sorted[mid][channel] === sorted[mid - 1][channel]) mid += 1;
+    if (mid >= sorted.length) {
+      mid = sorted.length >> 1;
+      while (mid > 0 && sorted[mid][channel] === sorted[mid - 1][channel]) mid -= 1;
+    }
+    boxes.splice(pick, 1, sorted.slice(0, mid), sorted.slice(mid));
+    boxes = boxes.filter((bx) => bx.length);
   }
-  let best = null;
-  for (const b of buckets.values()) if (!best || b[0] > best[0]) best = b;
-  return best ? [Math.round(best[1] / best[0]), Math.round(best[2] / best[0]), Math.round(best[3] / best[0])] : null;
+  return boxes
+    .map((bx) => ({ n: bx.length, rgb: [0, 1, 2].map((c) => Math.round(bx.reduce((t, p) => t + p[c], 0) / bx.length)) }))
+    .sort((p, q) => q.n - p.n);
+}
+
+function pickColors(data) {
+  const colors = palette(data);
+  if (!colors.length) return null;
+  const bg = colors[0].rgb;
+  let fg;
+  for (let i = 1; i < colors.length && !fg; i += 1) {
+    if (contrast(bg, colors[i].rgb) > CONTRAST_RATIO) {
+      fg = colors[i].rgb;
+      break;
+    }
+    for (let j = i + 1; j < colors.length; j += 1) {
+      const d = colors[i].rgb.reduce((t, v, k) => t + Math.abs(v - colors[j].rgb[k]), 0);
+      if (d <= SIMILAR && contrast(bg, colors[j].rgb) > CONTRAST_RATIO) {
+        fg = colors[j].rgb;
+        break;
+      }
+    }
+  }
+  if (!fg) fg = (bg[0] * 299 + bg[1] * 587 + bg[2] * 114) / 1000 < 200 ? [255, 255, 255] : [0, 0, 0];
+  return { bg, fg };
 }
 
 function luminance(rgb) {
@@ -489,7 +541,7 @@ class MediaSwitcherCard extends HTMLElement {
   }
 
   // `material`: the card takes the artwork's colour (the colour
-  // `pickColor` chooses) and the text follows.
+  // `pickColors` chooses) and the text follows.
   _material(url) {
     const card = this._card;
     const clear = () => {
@@ -497,14 +549,14 @@ class MediaSwitcherCard extends HTMLElement {
     };
     this._materialUrl = url;
     if (!url) return clear();
-    const apply = (rgb) => {
+    const apply = (pair) => {
       if (this._materialUrl !== url) return;
-      if (!rgb) return clear();
-      const light = contrast(rgb, [0, 0, 0]) > contrast(rgb, [255, 255, 255]);
-      card.style.setProperty("background-color", `rgb(${rgb.join(",")})`);
-      card.style.setProperty("--primary-text-color", light ? "rgba(0,0,0,.87)" : "#fff");
-      card.style.setProperty("--secondary-text-color", light ? "rgba(0,0,0,.6)" : "rgba(255,255,255,.7)");
-      card.style.setProperty("--rgb-primary-text-color", light ? "0,0,0" : "255,255,255");
+      if (!pair) return clear();
+      const text = `rgb(${pair.fg.join(", ")})`;
+      card.style.setProperty("background-color", `rgb(${pair.bg.join(", ")})`);
+      card.style.setProperty("--primary-text-color", text);
+      card.style.setProperty("--secondary-text-color", text);
+      card.style.setProperty("--rgb-primary-text-color", pair.fg.join(","));
     };
     if (this._colors.has(url)) return apply(this._colors.get(url));
     const img = new Image();
@@ -516,7 +568,7 @@ class MediaSwitcherCard extends HTMLElement {
         c.width = c.height = 32;
         const x = c.getContext("2d", { willReadFrequently: true });
         x.drawImage(img, 0, 0, 32, 32);
-        rgb = pickColor(x.getImageData(0, 0, 32, 32).data);
+        rgb = pickColors(x.getImageData(0, 0, 32, 32).data);
       } catch (e) {
         rgb = null;
       }
