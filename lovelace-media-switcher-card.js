@@ -163,10 +163,9 @@ function normalize(config) {
   };
 }
 
-// The artwork's representative colour, the way Material's palette tools pick
-// one: group the pixels into colours, score each by how many pixels it covers
-// and how saturated it is, and take the best. Near-black and near-white colours
-// only win when there is nothing else, and a plain average is never used.
+// The artwork's colour: group the pixels into colours (8 levels per channel)
+// and take the one that covers the most pixels, as the native media card and
+// mini-media-player do. Nothing is averaged across colours.
 function pickColor(data) {
   const buckets = new Map();
   for (let i = 0; i < data.length; i += 4) {
@@ -179,19 +178,8 @@ function pickColor(data) {
     buckets.set(key, b);
   }
   let best = null;
-  let fallback = null;
-  for (const [n, r, g, b] of buckets.values()) {
-    const rgb = [Math.round(r / n), Math.round(g / n), Math.round(b / n)];
-    if (!fallback || n > fallback.n) fallback = { n, rgb };
-    const max = Math.max(...rgb);
-    const min = Math.min(...rgb);
-    const lum = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
-    if (lum < 0.1 || lum > 0.93) continue;
-    const score = n * (0.2 + (max - min) / 255);
-    if (!best || score > best.score) best = { score, rgb };
-  }
-  const pick = best || fallback;
-  return pick ? pick.rgb : null;
+  for (const b of buckets.values()) if (!best || b[0] > best[0]) best = b;
+  return best ? [Math.round(best[1] / best[0]), Math.round(best[2] / best[0]), Math.round(best[3] / best[0])] : null;
 }
 
 function luminance(rgb) {
