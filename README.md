@@ -44,6 +44,36 @@ The first player whose rules match is shown. Here that is the Apple TV while it 
 
 A rule needs `state` or `state_not`. An entity that does not exist fails `state` and passes `state_not`.
 
+The first player whose rules all match is shown. A player with no `when` always matches, so it is the default: put it after the ones with rules. Players listed below the default are never picked by the rules, so they are only reachable through the switcher, the dots or a swipe. For example: Apple TV (when the TV is on), Spotify (when playing), Alexa (the default), then a plain second Spotify entry at the very bottom that you can only choose by hand.
+
+## Zones (volume for other speakers)
+
+Each player can have `zones`: a volume row for every other media player in a group, drawn under the player inside the same card. Every speaker in the list is one zone. The rows show while the `when` rule matches (for example, while Spotify's source is `Everywhere`) and grow in and out of view.
+
+```yaml
+players:
+  - entity: media_player.spotify
+    zones:
+      when: { attribute: source, state: Everywhere }   # the entity defaults to the player
+      entities: [media_player.kitchen_alexa]            # listed ones come first
+      filter:
+        include: [{ entity_id: "media_player.*_alexa" }] # * and ? wildcards
+        exclude: [{ entity_id: "media_player.everywhere_*" }]
+      mute: true        # the mute button (only where the speaker supports it)
+      power: true       # the power button (only where it supports turn on/off)
+      duration: 300     # milliseconds for the grow-in and fold-away
+```
+
+`entities` and `filter.include` take media player ids, and `filter` adds every matching media player (sorted by name, nothing listed twice). A row has the speaker's name and state, a mute button, a volume slider and a power button; a speaker that cannot set its volume shows no slider. The slider sets the volume when you let go.
+
+How the rows fit:
+- With no `height`, the card grows to hold them.
+- With a `height`, a positive top margin is grown into first (the card gets taller and its margin shorter, so nothing below it moves). What the margin cannot cover is taken from the player, but never more than half of the card's height. Rows that still do not fit scroll vertically.
+- With `cover` or `full_cover` artwork, the rows get the picture's colours (the same ones `material` uses) as their background and text colours. With `material` the whole card already has them, and with `none` or `transparent: true` the rows are plain.
+- The rows grow in on every change, but not on the card's first update when the page loads.
+
+Theme variables: `--media-switcher-card-zones-duration` (default `300ms`, the `duration` option wins) and `--media-switcher-card-zone-height` (default `48px`, the height of a row).
+
 ## Player options
 
 Each entry under `players` takes these, and so does `defaults` for every player that does not set its own.

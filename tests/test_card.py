@@ -285,6 +285,131 @@ EVALUATE = """async()=>{
   out.dots_click=[entOf(dt),[...dd.children].map(d=>d.classList.contains('on')),Math.round(dc.getBoundingClientRect().height)];
   const dOff=mk({players:swPl});await tick();
   out.dots_off=[dOff.shadowRoot.querySelector('.dots').hidden];
+  // ---- zones
+  const ZF=4|8|128|256;
+  const zst=(over={})=>base({
+    'media_player.spotify':S('playing',{supported_features:FEAT.VOLUME_SET,source:'Everywhere',volume_level:0.5}),
+    'media_player.kitchen_alexa':S('playing',{friendly_name:'Kitchen Speaker',supported_features:ZF,volume_level:0.4}),
+    'media_player.bath_alexa':S('idle',{friendly_name:'Bathroom Speaker',supported_features:ZF,volume_level:0.2,is_volume_muted:true}),
+    'media_player.den_alexa':S('off',{friendly_name:'Den Speaker',supported_features:4}),
+    'media_player.group_alexa':S('playing',{friendly_name:'Everywhere group',supported_features:ZF,volume_level:1}),
+    ...over});
+  const zcfg=(z={},extra={})=>({players:[{entity:'media_player.spotify',zones:{when:{attribute:'source',state:'Everywhere'},filter:{include:[{entity_id:'media_player.*_alexa'}],exclude:[{entity_id:'media_player.group_*'}]},...z}}],...extra});
+  const zupd=(x,over)=>{x.hass=hassOf(zst(over))};
+  const zrows=(x)=>[...x.shadowRoot.querySelectorAll('.zr')];
+  const zbox=(x)=>x.shadowRoot.querySelector('.zones');
+  const zk=mk(zcfg(),zst());await tick(150);
+  out.zones_rows=[zbox(zk).hidden,zrows(zk).map(r=>r.dataset.zone),zrows(zk).map(r=>r.querySelector('.zn').textContent)];
+  out.zones_row_content=zrows(zk).map(r=>[r.querySelector('.zs').textContent,r.querySelector('.zv').value,r.querySelector('.zv').disabled,r.querySelector('.zv').hidden,r.querySelector('.zm').hidden,r.querySelector('.zm').firstElementChild.getAttribute('icon'),r.querySelector('.zp').hidden]);
+  calls.length=0;
+  {const r=zrows(zk)[2];const v=r.querySelector('.zv');v.value='65';v.dispatchEvent(new Event('input',{bubbles:true}));zupd(zk,{'media_player.spotify':S('playing',{supported_features:FEAT.VOLUME_SET,source:'Everywhere'})});await tick();
+   out.zones_drag_holds=[r.querySelector('.zv').value,calls.length];
+   v.dispatchEvent(new Event('change',{bubbles:true}));out.zones_set=[calls.at(-1)[1],calls.at(-1)[2]]}
+  zrows(zk)[2].querySelector('.zm').click();out.zones_mute=[calls.at(-1)[1],calls.at(-1)[2]];
+  zrows(zk)[0].querySelector('.zm').click();out.zones_unmute=[calls.at(-1)[1],calls.at(-1)[2]];
+  zrows(zk)[2].querySelector('.zp').click();out.zones_power_off=[calls.at(-1)[1],calls.at(-1)[2]];
+  out.zones_power_on_for_off_player=(()=>{const x=mk(zcfg({entities:['media_player.den_alexa'],filter:undefined,mute:true}),zst({'media_player.den_alexa':S('off',{friendly_name:'Den Speaker',supported_features:ZF})}));return x})();
+  {const x=out.zones_power_on_for_off_player;await tick(150);zrows(x)[0].querySelector('.zp').click();out.zones_power_on_for_off_player=[calls.at(-1)[1],calls.at(-1)[2]]}
+  {const keep=zrows(zk)[2].querySelector('.zv');zupd(zk,{'media_player.spotify':S('playing',{supported_features:FEAT.VOLUME_SET,source:'Everywhere'}),'media_player.kitchen_alexa':S('playing',{friendly_name:'Kitchen Speaker',supported_features:ZF,volume_level:0.9})});await tick();
+   out.zones_update_in_place=[zrows(zk)[2].querySelector('.zv')===keep,keep.value]}
+  zupd(zk,{'media_player.spotify':S('playing',{supported_features:FEAT.VOLUME_SET,source:'Everywhere'}),'media_player.attic_alexa':S('idle',{friendly_name:'Attic Speaker',supported_features:ZF,volume_level:0.1})});await tick();
+  out.zones_new_match=zrows(zk).map(r=>r.dataset.zone);
+  zupd(zk,{'media_player.spotify':S('playing',{supported_features:FEAT.VOLUME_SET,source:'Kitchen'})});await tick(500);
+  out.zones_hide_when_source_changes=[zbox(zk).hidden,zrows(zk).length];
+  const zn=mk(zcfg({when:undefined,filter:undefined,entities:['media_player.kitchen_alexa','media_player.bath_alexa'],mute:false,power:false}),zst());await tick(150);
+  out.zones_explicit=[zrows(zn).map(r=>r.dataset.zone),zrows(zn).map(r=>[r.querySelector('.zm').hidden,r.querySelector('.zp').hidden])];
+  const zo=mk({players:[{entity:'media_player.spotify',zones:{entities:['media_player.kitchen_alexa','media_player.kitchen_alexa'],filter:{include:['media_player.*_alexa']}}},{entity:'media_player.alexa'}]},zst());await tick(150);
+  out.zones_dedupe_order=zrows(zo).map(r=>r.dataset.zone);
+  {const x=mk({switcher:true,players:[{entity:'media_player.spotify',zones:{entities:['media_player.kitchen_alexa']}},{entity:'media_player.alexa'}]},zst());await tick(150);
+   const before=zbox(x).hidden;x.shadowRoot.querySelector('.more').click();await tick();mn(x).querySelector('[data-player="1"]').click();await tick(500);
+   out.zones_per_player=[before,zbox(x).hidden]}
+  // layout
+  const zlay=async(cfg)=>{const x=mk(cfg,zst());await tick(200);const c=x.shadowRoot.querySelector('ha-card');const i=x.shadowRoot.querySelector('.inner');return {x,card:Math.round(c.getBoundingClientRect().height),inner:Math.round(i.getBoundingClientRect().height),rows:Math.round(zbox(x).getBoundingClientRect().height),mt:Math.round(parseFloat(getComputedStyle(x).marginTop)),top:Math.round(c.getBoundingClientRect().top),art:getComputedStyle(x.shadowRoot.querySelector('.art')).bottom}};
+  const lNone=await zlay({players:[{entity:'media_player.spotify'}]});
+  const lAuto=await zlay(zcfg());
+  out.zones_grows=[lAuto.card-lNone.card===lAuto.rows,lAuto.inner===lNone.inner,lAuto.rows>100,lAuto.art===lAuto.rows+'px'];
+  const lFix0=await zlay(zcfg({},{height:300}));
+  const bw=lNone.card-lNone.inner;out.zones_fixed_no_margin=[lFix0.card,lFix0.inner===300-lFix0.rows-bw,lFix0.mt];
+  const lFixM=await zlay(zcfg({},{height:300,margin:'20px 0 0'}));
+  out.zones_fixed_small_margin=[lFixM.card-300,lFixM.mt,lFixM.card-lFixM.rows-bw===lFixM.inner,lFixM.card+lFixM.mt];
+  const lFixBig=await zlay(zcfg({},{height:300,margin:'400px 0 0'}));
+  out.zones_fixed_big_margin=[lFixBig.card-300===lFixBig.rows,lFixBig.mt===400-lFixBig.rows,lFixBig.inner===300-bw,lFixBig.card+lFixBig.mt];
+  const lFixNeg=await zlay(zcfg({},{height:300,margin:'-10px 0 0'}));
+  out.zones_fixed_negative_margin=[lFixNeg.card,lFixNeg.mt];
+  {const x=lFixM.x;zupd(x,{'media_player.spotify':S('playing',{supported_features:FEAT.VOLUME_SET,source:'Kitchen'})});await tick(500);
+   out.zones_margin_restored=[Math.round(x.shadowRoot.querySelector('ha-card').getBoundingClientRect().height),Math.round(parseFloat(getComputedStyle(x).marginTop)),x.style.marginTop]}
+  out.zones_swipe_ignores_slider=await (async()=>{const x=mk({...zcfg(),swipe:true,players:[{entity:'media_player.spotify',zones:zcfg().players[0].zones},{entity:'media_player.alexa'}]},zst());await tick(150);const before=entOf(x);drag(zrows(x)[0].querySelector('.zv'),-120);await tick();return [before,entOf(x)]})();
+  out.zones_errors=[err({players:[{entity:'media_player.spotify',zones:5}]}),err({players:[{entity:'media_player.spotify',zones:{}}]}),err({players:[{entity:'media_player.spotify',zones:{entities:['light.x']}}]}),err({players:[{entity:'media_player.spotify',zones:{filter:{include:['media_player.*_alexa'],exclude:[5]}}}]}),err({players:[{entity:'media_player.spotify',zones:{entities:['media_player.a'],mute:'yes'}}]}),err({players:[{entity:'media_player.spotify',zones:{entities:['media_player.a'],when:{entity:'sensor.x'}}}]}),err({players:[{entity:'media_player.spotify',zones:{filter:{include:'media_player.*_alexa'}}}]})];
+  // height limits: at most half the card for the split, the margin on top of that, then the rows scroll
+  {const zw=(x)=>x.shadowRoot.querySelector('.zw');
+   const lim=async(cfg)=>{const l=await zlay(cfg);const w=zw(l.x);return {...l,zh:Math.round(zbox(l.x).getBoundingClientRect().height),scroll:w.scrollHeight>w.clientHeight+1,w}};
+   const big=await lim(zcfg({},{height:600}));
+   out.zones_nocap=[big.card,big.zh===big.rows,big.scroll,big.zh>150];
+   const cap=await lim(zcfg({},{height:300}));
+   out.zones_cap_half=[cap.card,cap.zh,cap.scroll,cap.mt,cap.rows>cap.zh||cap.scroll];
+   cap.w.scrollTop=30;out.zones_scrolls=[cap.w.scrollTop>0,cs(cap.w,'overflowY')];
+   const capM=await lim(zcfg({},{height:200,margin:'10px 0 0'}));
+   out.zones_cap_margin=[capM.card,capM.zh,capM.scroll,capM.mt,capM.card+capM.mt];
+   const fitM=await lim(zcfg({},{height:300,margin:'20px 0 0'}));
+   out.zones_margin_helps_fit=[fitM.scroll,fitM.zh===lAuto.rows,fitM.card];
+   const rv=mk(zcfg(),zst());rv.style.setProperty('--media-switcher-card-zone-height','64px');await tick(150);
+   out.zones_row_height=[Math.round(zrows(rv)[0].getBoundingClientRect().height),Math.round(zrows(mk(zcfg(),zst()))[0]?.getBoundingClientRect().height||0)];
+   await tick(150);
+  }
+  // a player with no rule below the default is only reachable through the switcher or a swipe
+  {const bp=[{entity:'media_player.appletv',when:{state_not:'off'},name:'TV'},{entity:'media_player.spotify',when:{state:'playing'}},{entity:'media_player.alexa',name:'Default'},{entity:'media_player.extra',name:'Spotify only'}];
+   const st=base({'media_player.spotify':S('paused',{}),'media_player.extra':S('idle',{})});
+   const bx=mk({switcher:true,swipe:true,players:bp},st);await tick();
+   const seq=[entOf(bx)];
+   drag(grab(bx),-120);await tick();seq.push(entOf(bx));
+   drag(grab(bx),-120);await tick();seq.push(entOf(bx));
+   bx.shadowRoot.querySelector('.more').hidden;
+   upd(bx,{'media_player.spotify':S('paused',{}),'media_player.extra':S('playing',{})});await tick();seq.push(entOf(bx));
+   out.bottom_player=[seq];
+   const bm=mk({switcher:true,players:bp},st);await tick();bm.shadowRoot.querySelector('.more').click();await tick();
+   out.bottom_player_menu=[items(bm)];
+   upd(bm,{'media_player.spotify':S('playing',{}),'media_player.extra':S('playing',{})});await tick();out.bottom_player_never_auto=entOf(bm);
+  }
+  // animation
+  {const dz=(extra={})=>zcfg({duration:400,...extra});
+   const x=mk(dz(),zst({'media_player.spotify':S('playing',{supported_features:FEAT.VOLUME_SET,source:'Kitchen'})}));await tick(100);
+   const card=()=>Math.round(x.shadowRoot.querySelector('ha-card').getBoundingClientRect().height);
+   const h0=card();
+   zupd(x,{});await tick(100);
+   const mid=[zbox(x).hidden,zbox(x).classList.contains('closed'),Math.round(zbox(x).getBoundingClientRect().height),card()];
+   await tick(700);
+   const full=[Math.round(zbox(x).getBoundingClientRect().height),card()];
+   out.zones_anim_in=[mid[0],mid[1],mid[2]>0&&mid[2]<full[0],mid[3]>h0&&mid[3]<full[1],full[1]-h0===full[0]];
+   zupd(x,{'media_player.spotify':S('playing',{supported_features:FEAT.VOLUME_SET,source:'Kitchen'})});await tick(100);
+   const out1=[zbox(x).hidden,zbox(x).classList.contains('closed'),Math.round(zbox(x).getBoundingClientRect().height)<full[0],card()<full[1]];
+   await tick(700);
+   out.zones_anim_out=[out1,zbox(x).hidden,card()===h0,zbox(x).querySelectorAll('.zr').length];
+   const z0=mk(zcfg({duration:0}),zst());await tick(100);
+   zupd(z0,{'media_player.spotify':S('playing',{supported_features:FEAT.VOLUME_SET,source:'Kitchen'})});await tick(30);
+   out.zones_anim_zero=zbox(z0).hidden;
+   const zv=mk(zcfg(),zst());await tick(100);
+   zv.style.setProperty('--media-switcher-card-zones-duration','123ms');
+   const zo2=mk(zcfg({duration:250}),zst());await tick(100);
+   {const m=mk(zcfg({duration:600},{height:300,margin:'100px 0 0'}),zst({'media_player.spotify':S('playing',{supported_features:FEAT.VOLUME_SET,source:'Kitchen'})}));await tick(100);
+   zupd(m,{});await tick(120);
+   const c=m.shadowRoot.querySelector('ha-card').getBoundingClientRect().height,mt=parseFloat(getComputedStyle(m).marginTop),vis=zbox(m).getBoundingClientRect().height,nat=m.shadowRoot.querySelector('.zin').getBoundingClientRect().height;
+   out.zones_anim_margin=[vis<nat-5,Math.abs((c-300)-vis)<2,Math.abs(c+mt-400)<2]}
+  out.zones_anim_speed=[cs(zbox(zv),'transitionDuration').split(',')[0],cs(zbox(zo2),'transitionDuration').split(',')[0],cs(zbox(mk(zcfg(),zst())),'transitionDuration').split(',')[0]];
+   out.zones_anim_errors=[err({players:[{entity:'media_player.spotify',zones:{entities:['media_player.a'],duration:-1}}]}),err({players:[{entity:'media_player.spotify',zones:{entities:['media_player.a'],duration:'slow'}}]})];
+  }
+  // background: the picture's colours paint the speaker rows for cover and full_cover
+  {const zpic=(art,extra={},z={entities:['media_player.kitchen_alexa']})=>mk({...extra,players:[{entity:'media_player.spotify',artwork:art,zones:z}]},zst({'media_player.spotify':S('playing',{supported_features:FEAT.VOLUME_SET,entity_picture:'/art/red.png'})}));
+   const zcol=(x)=>[zbox(x).style.backgroundColor,zbox(x).style.getPropertyValue('--primary-text-color'),x.shadowRoot.querySelector('ha-card').style.backgroundColor];
+   const c1=zpic('cover');await tick(400);out.zones_bg_cover=zcol(c1);
+   const c2=zpic('full_cover');await tick(400);out.zones_bg_full=zcol(c2);
+   const c3=zpic('material');await tick(400);out.zones_bg_material=zcol(c3);
+   const c4=zpic('none');await tick(400);out.zones_bg_none=zcol(c4);
+   const c5=zpic('cover',{transparent:true});await tick(400);out.zones_bg_transparent=zcol(c5);
+   const c6=zpic('cover',{},null);await tick(100);out.zones_bg_no_zones=zcol(c6);
+   const c7=zpic('cover');await tick(400);zupd(c7,{'media_player.spotify':S('playing',{supported_features:FEAT.VOLUME_SET,entity_picture:'/art/red.png'})});
+   c7.setConfig({players:[{entity:'media_player.spotify',artwork:'none',zones:{entities:['media_player.kitchen_alexa']}}]});c7.hass=hassOf(zst({'media_player.spotify':S('playing',{supported_features:FEAT.VOLUME_SET,entity_picture:'/art/red.png'})}));await tick(400);out.zones_bg_cleared=zcol(c7);
+  }
+  calls.length=0;
   // ---- conditional swipe and the switch button
   const btn=(x)=>{const b=x.shadowRoot.querySelector('.more');return [b.hidden,b.dataset.act]};
   const cOn=mk({swipe:'(min-width: 1px)',players:swPl});await tick();
@@ -485,6 +610,7 @@ EVALUATE = """async()=>{
   out.ed_entity_selectors=(()=>{const m=mkEd(base2);const f=(s,n)=>s.flatMap(x=>x.schema||[x]).find(x=>x.name===n);return [f(m.pf(0).schema,'entity').selector.entity.domain,f(m.pf(0).schema,'entity').required,f(m.rules(1)[0].querySelector('ha-form').schema,'state').selector.text.multiple,!!f(m.rules(1)[0].querySelector('ha-form').schema,'entity').required]})();
   out.ed_labels=(()=>{const m=mkEd(base2);return [m.pf(0).computeLabel({name:'more_info'}),m.rules(1)[0].querySelector('ha-form').computeLabel({name:'state_not'}),m.pf(0).computeLabel({name:'artwork'})]})();
   out.ed_player_change=(()=>{const m=mkEd(base2);chg(m.pf(0),{...m.pf(0).data,artwork:'none',power:'auto',name:'Living'});const c=m.got.at(-1);return [c.players[0],c.players[1].entity,c.players.length,c.defaults,c.type]})();
+  out.zones_editor_keeps=(()=>{const cfg={type:'custom:media-switcher-card',players:[{entity:'media_player.a',zones:{entities:['media_player.b']}}]};const m=mkEd(cfg);chg(m.pf(0),{...m.pf(0).data,name:'X'});return m.got.at(-1).players[0].zones})();
   out.ed_true_kept=(()=>{const m=mkEd({players:[{entity:'media_player.a',power:true,volume:'auto'}]});chg(m.pf(0),{...m.pf(0).data,name:'N'});return m.got.at(-1).players[0]})();
   out.ed_hide_show_default=(()=>{const m=mkEd({players:[{entity:'media_player.a',more_info:false,browse:false,power:'auto'}]});chg(m.pf(0),{...m.pf(0).data,more_info:'show',browse:'default',source:'hide',volume:'auto'});return m.got.at(-1).players[0]})();
   out.ed_unknown_kept=(()=>{const m=mkEd({players:[{entity:'media_player.a',foo:'bar',when:{state:'on'}}]});chg(m.pf(0),{...m.pf(0).data,name:'N'});return m.got.at(-1).players[0]})();
@@ -647,6 +773,40 @@ async def main():
     t("swipe: the click that ends a swipe is swallowed, later clicks are not", [o["swipe_swallows_click"], o["swipe_click_after"]], [True, False])
     t("swipe: a drag on the open menu does not change the player", o["swipe_menu_open_ignored"], ["media_player.spotify", "media_player.spotify"])
     t("swipe: a swiped player gives way when a rule picks another one", [o["swipe_manual"], o["swipe_rule_takes_over"]], ["media_player.alexa", "media_player.appletv"])
+    t("zones: rows for the filtered speakers (wildcards, exclude), by name, only while the rule matches", o["zones_rows"], [False, ["media_player.bath_alexa", "media_player.den_alexa", "media_player.kitchen_alexa"], ["Bathroom Speaker", "Den Speaker", "Kitchen Speaker"]])
+    t("zones: each row shows state, volume, mute and power only where the speaker supports them", o["zones_row_content"], [["idle", "0", True, False, False, "mdi:volume-off", False], ["off", "0", False, False, True, "mdi:volume-high", True], ["playing", "40", False, False, False, "mdi:volume-high", False]])
+    t("zones: a slider being dragged is not overwritten by state updates, and releasing sets that volume", [o["zones_drag_holds"], o["zones_set"]], [["65", 0], ["volume_set", {"entity_id": "media_player.kitchen_alexa", "volume_level": 0.65}]])
+    t("zones: mute, unmute and power call the speaker", [o["zones_mute"], o["zones_unmute"], o["zones_power_off"], o["zones_power_on_for_off_player"]], [["volume_mute", {"entity_id": "media_player.kitchen_alexa", "is_volume_muted": True}], ["volume_mute", {"entity_id": "media_player.bath_alexa", "is_volume_muted": False}], ["turn_off", {"entity_id": "media_player.kitchen_alexa"}], ["turn_on", {"entity_id": "media_player.den_alexa"}]])
+    t("zones: rows update in place, and a speaker that starts matching the filter gets a row", [o["zones_update_in_place"], o["zones_new_match"]], [[True, "90"], ["media_player.attic_alexa", "media_player.bath_alexa", "media_player.den_alexa", "media_player.kitchen_alexa"]])
+    t("zones: the rows go away when the condition stops matching", o["zones_hide_when_source_changes"], [True, 0])
+    t("zones: with room the rows show in full and do not scroll", [o["zones_nocap"][0], o["zones_nocap"][1], o["zones_nocap"][2], o["zones_nocap"][3]], [600, True, False, True])
+    t("zones: with no margin the split is at most half the card, the card keeps its height, the rest scrolls", [o["zones_cap_half"][0], o["zones_cap_half"][1], o["zones_cap_half"][2], o["zones_cap_half"][3]], [300, 150, True, 0])
+    t("zones: the rows can really scroll", o["zones_scrolls"], [True, "auto"])
+    t("zones: a margin adds to the room, and what still does not fit scrolls", o["zones_cap_margin"], [210, 110, True, 0, 210])
+    t("zones: when the margin and the split together fit the rows there is no scroll", o["zones_margin_helps_fit"][:2], [False, True])
+    t("zones: the row height is 48px, or the theme variable", o["zones_row_height"], [64, 48])
+    t("a player with no rule below the default is never picked automatically, but swipe and the menu reach it", [o["bottom_player"], o["bottom_player_menu"], o["bottom_player_never_auto"]], [[["media_player.alexa", "media_player.extra", "media_player.appletv", "media_player.appletv"]], [["TV", "media_player.spotify", "Default", "Spotify only"]], "media_player.spotify"])
+    t("zones: they grow in when they start matching, and the card grows with them", o["zones_anim_in"], [False, False, True, True, True])
+    t("zones: they fold away when they stop matching, then are gone", o["zones_anim_out"], [[False, True, True, True], True, True, 0])
+    t("zones: while they animate in, the margin is given up in step with the rows", o["zones_anim_margin"], [True, True, True])
+    t("zones: a duration of 0 hides them at once", o["zones_anim_zero"], True)
+    t("zones: the speed is the zones duration option, else the theme variable, else 300ms", o["zones_anim_speed"], ["0.123s", "0.25s", "0.3s"])
+    t("zones: duration must be 0 or more milliseconds", o["zones_anim_errors"], ["media-switcher-card: player 1 zones 'duration' must be a number of milliseconds, 0 or more."] * 2)
+    t("zones: cover and full_cover paint the picture's colours on the speaker rows only", [o["zones_bg_cover"], o["zones_bg_full"]], [["rgb(200, 40, 40)", "rgb(245, 245, 245)", ""], ["rgb(200, 40, 40)", "rgb(245, 245, 245)", ""]])
+    t("zones: with material the card carries the colours and the rows add none", o["zones_bg_material"], ["", "", "rgb(200, 40, 40)"])
+    t("zones: no colour paint with artwork none, a transparent card, no zones, or after switching artwork off", [o["zones_bg_none"], o["zones_bg_transparent"], o["zones_bg_no_zones"], o["zones_bg_cleared"]], [["", "", ""]] * 4)
+    t("zones: a list of entities, with mute and power switched off", o["zones_explicit"], [["media_player.kitchen_alexa", "media_player.bath_alexa"], [[True, True], [True, True]]])
+    t("zones: listed entities come first, and nothing is listed twice", o["zones_dedupe_order"], ["media_player.kitchen_alexa", "media_player.bath_alexa", "media_player.den_alexa", "media_player.group_alexa"])
+    t("zones: each player has its own", o["zones_per_player"], [False, True])
+    t("zones: with no height the card grows by the rows, the player keeps its size, the artwork stops above the rows", o["zones_grows"], [True, True, True, True])
+    t("zones: with a height and no top margin the player gives up the room and the card keeps its height", o["zones_fixed_no_margin"], [300, True, 0])
+    t("zones: a small top margin is grown into, the player gives up the rest, nothing below moves", o["zones_fixed_small_margin"], [20, 0, True, 320])
+    t("zones: a big top margin takes all of the rows, the player keeps its size", o["zones_fixed_big_margin"], [True, True, True, 700])
+    t("zones: a negative top margin is left alone", o["zones_fixed_negative_margin"], [300, -10])
+    t("zones: the card and the margin go back when the rows go away", o["zones_margin_restored"], [300, 20, ""])
+    t("zones: a drag that starts on a slider does not swipe", o["zones_swipe_ignores_slider"], ["media_player.spotify", "media_player.spotify"])
+    t("zones: config errors", o["zones_errors"], ["media-switcher-card: player 1 'zones' must be an object.", "media-switcher-card: player 1 zones needs 'entities' or a filter with 'include'.", "media-switcher-card: player 1 zones 'entities' must name media players, for example media_player.*_alexa.", "media-switcher-card: player 1 zones filter 'exclude' must name media players, for example media_player.*_alexa.", "media-switcher-card: player 1 zones 'mute' must be true or false.", "media-switcher-card: player 1 zones rule 1 needs 'state' or 'state_not'.", "no error"])
+    t("zones: the visual editor keeps them", o["zones_editor_keeps"], {"entities": ["media_player.b"]})
     t("swipe: a media query turns swipe on where it matches", o["cswipe_on"], "media_player.spotify")
     t("swipe: and off where it does not", o["cswipe_off"], ["media_player.appletv", "auto"])
     t("swipe: the switch button is hidden while swipe is active, whether swipe is true or a matching query", [o["sw_btn_swipe_true"], o["sw_btn_swipe_matches"]], [[True, "switch"], [True, "switch"]])

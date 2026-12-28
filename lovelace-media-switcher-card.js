@@ -54,7 +54,7 @@
 // Theme variable: --media-switcher-card-scrim (the gradient over cover and full_cover artwork).
 // The card itself is a normal ha-card, so the theme's card styling applies.
 
-const FEATURE = { VOLUME_SET: 4, TURN_ON: 128, TURN_OFF: 256, VOLUME_STEP: 1024, SELECT_SOURCE: 2048 };
+const FEATURE = { VOLUME_SET: 4, VOLUME_MUTE: 8, TURN_ON: 128, TURN_OFF: 256, VOLUME_STEP: 1024, SELECT_SOURCE: 2048 };
 const NO_ART = ["off", "unavailable", "unknown"];
 const ENTITY_ID = /^[a-z0-9_]+\.[a-z0-9_]+$/;
 const ARTWORK = ["none", "cover", "material", "full_cover"];
@@ -166,6 +166,48 @@ function normalizeOptions(o, where) {
   return out;
 }
 
+// Zones: volume rows for several other players, shown under the player while a rule matches.
+function globRegex(glob) {
+  return new RegExp(`^${glob.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")}$`);
+}
+
+function entityGlobs(v, where) {
+  if (v === undefined || v === null) return [];
+  return list(v).map((e) => {
+    const g = typeof e === "string" ? e : e && typeof e === "object" ? e.entity_id : undefined;
+    if (typeof g !== "string" || !/^media_player\.[a-z0-9_*?]+$/.test(g)) {
+      throw new Error(`media-switcher-card: ${where} must name media players, for example media_player.*_alexa.`);
+    }
+    return g;
+  });
+}
+
+function normalizeZones(z, own, where) {
+  if (z === undefined || z === null || z === false) return null;
+  if (typeof z !== "object" || Array.isArray(z)) throw new Error(`media-switcher-card: ${where} 'zones' must be an object.`);
+  const entities = entityGlobs(z.entities, `${where} zones 'entities'`);
+  const f = z.filter === undefined || z.filter === null ? {} : z.filter;
+  if (typeof f !== "object" || Array.isArray(f)) throw new Error(`media-switcher-card: ${where} zones 'filter' must have 'include' and 'exclude'.`);
+  const include = entityGlobs(f.include, `${where} zones filter 'include'`);
+  const exclude = entityGlobs(f.exclude, `${where} zones filter 'exclude'`);
+  if (!entities.length && !include.length) throw new Error(`media-switcher-card: ${where} zones needs 'entities' or a filter with 'include'.`);
+  for (const k of ["mute", "power"]) {
+    if (z[k] !== undefined && typeof z[k] !== "boolean") throw new Error(`media-switcher-card: ${where} zones '${k}' must be true or false.`);
+  }
+  if (z.duration !== undefined && z.duration !== null && (typeof z.duration !== "number" || !(z.duration >= 0))) {
+    throw new Error(`media-switcher-card: ${where} zones 'duration' must be a number of milliseconds, 0 or more.`);
+  }
+  return {
+    duration: typeof z.duration === "number" ? z.duration : undefined,
+    entities,
+    include: include.map(globRegex),
+    exclude: exclude.map(globRegex),
+    mute: z.mute !== false,
+    power: z.power !== false,
+    when: normalizeConditions(z.when, own, `${where} zones`),
+  };
+}
+
 function normalizeSwipe(v) {
   if (v === undefined || v === null || v === false) return false;
   if (v === true) return true;
@@ -187,7 +229,7 @@ function normalize(config) {
     }
     const own = normalizeOptions(p, where);
     const merged = { artwork: "material", scrim: 0.6, power: true, source: true, volume: true, browse: true, more_info: true, ...defaults, ...own };
-    return { entity: p.entity, ...merged, when: normalizeConditions(p.when, p.entity, where) };
+    return { entity: p.entity, ...merged, when: normalizeConditions(p.when, p.entity, where), zones: normalizeZones(p.zones, p.entity, where) };
   });
   return {
     players,
@@ -312,6 +354,11 @@ class MediaSwitcherCard extends HTMLElement {
       }
       this._click(e);
     });
+    this.shadowRoot.addEventListener("change", (e) => this._zoneVolume(e));
+    this.shadowRoot.addEventListener("input", (e) => {
+      const row = e.target.closest && e.target.closest(".zr");
+      if (row) row.dataset.drag = "1";
+    });
     this.shadowRoot.addEventListener("pointerdown", (e) => this._swipeStart(e));
     this.shadowRoot.addEventListener("pointermove", (e) => this._swipeMove(e));
     this.shadowRoot.addEventListener("pointerup", (e) => this._swipeEnd(e));
@@ -420,8 +467,8 @@ class MediaSwitcherCard extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>
         :host{display:block;position:relative;${c.margin ? `margin:${c.margin};` : ""}--msc-text:var(--primary-text-color);--msc-rgb:var(--rgb-primary-text-color,127,127,127)}
-        ha-card{${chrome}transition:background-color .6s;display:block;position:relative;box-sizing:border-box;overflow:hidden;${c.width ? `width:${c.width};max-width:100%;` : ""}${c.height ? `height:${c.height};` : ""}--msc-bg:var(--ha-card-background, var(--card-background-color, #1c1c1c))}
-        .art{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .6s}
+        ha-card{${chrome}transition:background-color .6s;display:flex;flex-direction:column;position:relative;box-sizing:border-box;overflow:hidden;${c.width ? `width:${c.width};max-width:100%;` : ""}${c.height ? `height:calc(${c.height} + var(--msc-grow, 0px));` : ""}--msc-bg:var(--ha-card-background, var(--card-background-color, #1c1c1c))}
+        .art{position:absolute;inset:0 0 var(--msc-zones, 0px) 0;pointer-events:none;opacity:0;transition:opacity .6s}
         .art.on{opacity:1}
         .art.none{display:none}
         .img{position:absolute;top:0;bottom:0;right:0;background-size:cover;background-position:center;background-repeat:no-repeat}
@@ -429,8 +476,9 @@ class MediaSwitcherCard extends HTMLElement {
         .art.cover .img,.art.full_cover .img{left:0}
         .art.material .img{height:100%;aspect-ratio:1/1;max-width:70%;-webkit-mask-image:linear-gradient(to right,transparent,#000 70%);mask-image:linear-gradient(to right,transparent,#000 70%)}
         ha-card.fit{aspect-ratio:1/1}
-        ha-card.fit .inner,ha-card.fit .inner>*{height:100%}
-        .inner{position:relative;z-index:1;display:block;height:${sized}}
+        ha-card.fit .inner{flex:1 1 0;min-height:0;height:auto}
+        ha-card.fit .inner>*{height:100%}
+        .inner{position:relative;z-index:1;display:block;${c.height ? "flex:1 1 0;min-height:0;" : "flex:none;"}height:${sized === "100%" ? "auto" : sized}}
         .inner>*{display:block;height:${sized}}
         .ui{position:absolute;top:8px;right:8px;z-index:3;display:flex;align-items:center}
         .ui[hidden],.vol[hidden],[hidden]{display:none!important}
@@ -443,6 +491,18 @@ class MediaSwitcherCard extends HTMLElement {
         .mi:hover{background:rgba(var(--msc-rgb),.12)}
         .mi.sel{color:var(--primary-color);font-weight:500}
         .vol{position:absolute;z-index:3;display:flex;align-items:center}
+        .zones{position:relative;z-index:2;flex:none;display:grid;grid-template-rows:1fr;opacity:1;color:var(--primary-text-color);--msc-zdur:var(--media-switcher-card-zones-duration, 300ms);transition:grid-template-rows var(--msc-zdur) ease,opacity var(--msc-zdur) ease,background-color .6s}
+        .zones.closed{grid-template-rows:0fr;opacity:0}
+        .zw{overflow-x:hidden;overflow-y:auto;min-height:0;max-height:var(--msc-zmax, none);scrollbar-width:thin}
+        .zin{padding:4px 16px 12px}
+        @media (prefers-reduced-motion:reduce){.zones{transition:none}}
+        .zr{display:flex;align-items:center;gap:8px;min-height:var(--media-switcher-card-zone-height, 48px)}
+        .zr ha-icon{flex:none;--mdc-icon-size:24px;color:var(--secondary-text-color)}
+        .zt{flex:0 1 110px;min-width:0}
+        .zn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .zs{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.85em;color:var(--secondary-text-color);text-transform:capitalize}
+        .zv{flex:1 1 80px;min-width:60px;margin:0 4px;accent-color:var(--primary-color);cursor:pointer}
+        .zr .ib{width:36px;height:36px;flex:none}
         .dots{position:absolute;top:100%;left:0;right:0;height:14px;display:flex;justify-content:center;align-items:center;gap:2px}
         .dots[hidden]{display:none}
         .dot{all:unset;box-sizing:border-box;width:14px;height:14px;display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -461,18 +521,30 @@ class MediaSwitcherCard extends HTMLElement {
           <button class="ib" data-act="vol-down" aria-label="Volume down"><ha-icon icon="mdi:volume-minus"></ha-icon></button>
           <button class="ib" data-act="vol-up" aria-label="Volume up"><ha-icon icon="mdi:volume-plus"></ha-icon></button>
         </div>
+        <div class="zones" hidden><div class="zw"><div class="zin"></div></div></div>
       </ha-card>
       <div class="menu" role="menu" hidden></div>
       <div class="dots" hidden></div>`;
+    this._zonesKey = null;
+    this._zonesInit = false;
+    clearTimeout(this._zhide);
     this._card = this.shadowRoot.querySelector("ha-card");
     if (this._inner) this.shadowRoot.querySelector(".inner").appendChild(this._inner);
     this._observe();
   }
 
   _observe() {
-    if (this._ro || typeof ResizeObserver === "undefined" || !this._card) return;
-    this._ro = new ResizeObserver(() => this._placeVolume());
+    if (typeof ResizeObserver === "undefined" || !this._card) return;
+    if (!this._ro) {
+      this._ro = new ResizeObserver(() => {
+        this._placeVolume();
+        this._layoutZones();
+      });
+    }
+    this._ro.disconnect();
     this._ro.observe(this._card);
+    const z = this.shadowRoot.querySelector(".zones");
+    if (z) this._ro.observe(z);
   }
 
   // ----------------------------------------------------------- inner (native)
@@ -577,7 +649,13 @@ class MediaSwitcherCard extends HTMLElement {
     art.className = `art ${p.artwork}${show ? " on" : ""}`;
     art.style.setProperty("--msc-scrim", String(p.scrim));
     this._card.classList.toggle("fit", show && p.artwork === "full_cover" && !this._config.height);
-    this._material(show && p.artwork === "material" && !this._config.transparent ? url : "");
+    // The picture's colours paint the card (material) or, for cover and full_cover, just the speaker rows.
+    const paint = show && !this._config.transparent;
+    if (paint && p.artwork === "material") this._material(url, "card");
+    else if (paint && p.zones && p.artwork !== "none") this._material(url, "zones");
+    else this._material("", "card");
+
+    this._syncZones(p);
 
     // dots, one per player, just below the card
     const dots = q(".dots");
@@ -630,21 +708,27 @@ class MediaSwitcherCard extends HTMLElement {
 
   // `material`: the card takes the artwork's colour (the colour
   // `pickColors` chooses) and the text follows.
-  _material(url) {
+  _material(url, where) {
     const card = this._card;
+    const target = where === "zones" ? this.shadowRoot.querySelector(".zones") : card;
     const clear = () => {
-      for (const k of ["background-color", "--primary-text-color", "--secondary-text-color", "--rgb-primary-text-color"]) card.style.removeProperty(k);
+      for (const el of [card, this.shadowRoot.querySelector(".zones")]) {
+        if (!el) continue;
+        for (const k of ["background-color", "--primary-text-color", "--secondary-text-color", "--rgb-primary-text-color"]) el.style.removeProperty(k);
+      }
     };
     this._materialUrl = url;
+    this._materialWhere = where;
     if (!url) return clear();
     const apply = (pair) => {
-      if (this._materialUrl !== url) return;
-      if (!pair) return clear();
+      if (this._materialUrl !== url || this._materialWhere !== where) return;
+      clear();
+      if (!pair) return;
       const text = `rgb(${pair.fg.join(", ")})`;
-      card.style.setProperty("background-color", `rgb(${pair.bg.join(", ")})`);
-      card.style.setProperty("--primary-text-color", text);
-      card.style.setProperty("--secondary-text-color", text);
-      card.style.setProperty("--rgb-primary-text-color", pair.fg.join(","));
+      target.style.setProperty("background-color", `rgb(${pair.bg.join(", ")})`);
+      target.style.setProperty("--primary-text-color", text);
+      target.style.setProperty("--secondary-text-color", text);
+      target.style.setProperty("--rgb-primary-text-color", pair.fg.join(","));
     };
     if (this._colors.has(url)) return apply(this._colors.get(url));
     const img = new Image();
@@ -738,6 +822,147 @@ class MediaSwitcherCard extends HTMLElement {
     if (m) m.hidden = true;
   }
 
+  // ------------------------------------------------------------------ zones
+  _zoneIds(z) {
+    const ids = [];
+    const add = (id) => {
+      if (!ids.includes(id)) ids.push(id);
+    };
+    z.entities.forEach(add);
+    if (z.include.length) {
+      const names = (id) => (this._hass.states[id] && this._hass.states[id].attributes.friendly_name) || id;
+      Object.keys(this._hass.states)
+        .filter((id) => id.startsWith("media_player.") && z.include.some((r) => r.test(id)) && !z.exclude.some((r) => r.test(id)))
+        .sort((a, b) => String(names(a)).localeCompare(String(names(b))))
+        .forEach(add);
+    }
+    return ids.filter((id) => !z.exclude.some((r) => r.test(id)));
+  }
+
+  _syncZones(p) {
+    const box = this.shadowRoot.querySelector(".zones");
+    if (!box) return;
+    const inner = box.querySelector(".zin");
+    const z = p && p.zones;
+    const ids = z && this._hass && z.when.every((c) => this._matches(c)) ? this._zoneIds(z) : [];
+    const init = this._zonesInit;
+    this._zonesInit = true;
+    if (z && z.duration !== undefined) box.style.setProperty("--msc-zdur", `${z.duration}ms`);
+    else box.style.removeProperty("--msc-zdur");
+    if (!ids.length) {
+      if (box.hidden || box.classList.contains("closed")) {
+        this._layoutZones();
+        return;
+      }
+      const done = () => {
+        box.hidden = true;
+        box.classList.remove("closed");
+        inner.innerHTML = "";
+        this._zonesKey = null;
+        this._layoutZones();
+      };
+      const ms = (parseFloat(getComputedStyle(box).transitionDuration) || 0) * 1000;
+      if (!ms) {
+        done();
+        return;
+      }
+      box.classList.add("closed");
+      clearTimeout(this._zhide);
+      this._zhide = setTimeout(done, ms + 40);
+      this._layoutZones();
+      return;
+    }
+    const key = `${ids.join(",")}|${z.mute}|${z.power}`;
+    if (key !== this._zonesKey) {
+      this._zonesKey = key;
+      inner.innerHTML = ids
+        .map(
+          (id) => `<div class="zr" data-zone="${esc(id)}">
+            <ha-icon class="zi" icon="mdi:speaker"></ha-icon>
+            <div class="zt"><div class="zn"></div><div class="zs"></div></div>
+            <button class="ib zm" data-zact="mute" aria-label="Mute"><ha-icon icon="mdi:volume-high"></ha-icon></button>
+            <input class="zv" type="range" min="0" max="100" step="1" aria-label="Volume">
+            <button class="ib zp" data-zact="power" aria-label="Power"><ha-icon icon="mdi:power"></ha-icon></button>
+          </div>`
+        )
+        .join("");
+    }
+    for (const row of inner.querySelectorAll(".zr")) {
+      const id = row.dataset.zone;
+      const st = this._hass.states[id];
+      const a = st ? st.attributes : {};
+      const gone = !st || st.state === "unavailable";
+      row.querySelector(".zi").setAttribute("icon", a.icon || "mdi:speaker");
+      row.querySelector(".zn").textContent = a.friendly_name || id;
+      row.querySelector(".zs").textContent = st ? st.state.replace(/_/g, " ") : "unavailable";
+      const mute = row.querySelector(".zm");
+      mute.hidden = !(z.mute && supports(st, FEATURE.VOLUME_MUTE));
+      mute.disabled = gone;
+      mute.firstElementChild.setAttribute("icon", a.is_volume_muted ? "mdi:volume-off" : "mdi:volume-high");
+      const pwr = row.querySelector(".zp");
+      pwr.hidden = !(z.power && supports(st, FEATURE.TURN_ON | FEATURE.TURN_OFF));
+      pwr.disabled = gone;
+      const vol = row.querySelector(".zv");
+      vol.hidden = !supports(st, FEATURE.VOLUME_SET);
+      vol.disabled = gone || a.is_volume_muted === true;
+      if (!row.dataset.drag) vol.value = String(a.is_volume_muted === true ? 0 : Math.round((Number(a.volume_level) || 0) * 100));
+    }
+    // Show: the rows grow in (not on the card's first update, which is just the page loading).
+    clearTimeout(this._zhide);
+    if (box.hidden) {
+      box.hidden = false;
+      if (init) {
+        box.classList.add("closed");
+        void box.offsetHeight;
+      }
+    }
+    box.classList.remove("closed");
+    this._layoutZones();
+  }
+
+  // The rows take their natural height at the bottom. Without a `height` the card just grows. With one,
+  // a positive top margin is grown into (the card gets taller and the margin shorter, so nothing below
+  // moves); whatever the margin cannot cover is taken from the player, but never more than half of the
+  // card's height. Rows that still do not fit scroll vertically.
+  _layoutZones() {
+    const card = this._card;
+    const box = this.shadowRoot.querySelector(".zones");
+    if (!card || !box) return;
+    const reset = () => {
+      card.style.removeProperty("--msc-grow");
+      box.style.removeProperty("--msc-zmax");
+      this.style.removeProperty("margin-top");
+    };
+    if (box.hidden) {
+      card.style.removeProperty("--msc-zones");
+      reset();
+      return;
+    }
+    if (!this._config.height) {
+      box.style.removeProperty("--msc-zmax");
+      card.style.removeProperty("--msc-grow");
+      this.style.removeProperty("margin-top");
+      card.style.setProperty("--msc-zones", `${Math.round(box.getBoundingClientRect().height)}px`);
+      return;
+    }
+    const natural = Math.round(box.querySelector(".zin").getBoundingClientRect().height);
+    const grown = parseFloat(card.style.getPropertyValue("--msc-grow")) || 0;
+    const height = card.getBoundingClientRect().height - grown;
+    this.style.removeProperty("margin-top");
+    const margin = Math.max(0, parseFloat(getComputedStyle(this).marginTop) || 0);
+    const most = Math.min(natural, Math.round(margin + height / 2));
+    box.style.setProperty("--msc-zmax", `${most}px`);
+    const rows = Math.min(most, Math.round(box.getBoundingClientRect().height));
+    card.style.setProperty("--msc-zones", `${rows}px`);
+    const grow = Math.min(rows, margin);
+    if (grow > 0) {
+      card.style.setProperty("--msc-grow", `${grow}px`);
+      this.style.marginTop = `${margin - grow}px`;
+    } else {
+      card.style.removeProperty("--msc-grow");
+    }
+  }
+
   // ------------------------------------------------------------------ swipe
   _swipeOn() {
     const sw = this._config && this._config.swipe;
@@ -768,6 +993,14 @@ class MediaSwitcherCard extends HTMLElement {
   _unwatchSwipe() {
     if (this._mql && this._onMql) this._mql.removeEventListener("change", this._onMql);
     this._mql = null;
+  }
+
+  _zoneVolume(e) {
+    const inp = e.target;
+    const row = inp.closest && inp.closest(".zr");
+    if (!row || !inp.classList.contains("zv") || !this._hass) return;
+    delete row.dataset.drag;
+    this._hass.callService("media_player", "volume_set", { entity_id: row.dataset.zone, volume_level: Number(inp.value) / 100 });
   }
 
   _step(dir) {
@@ -832,6 +1065,7 @@ class MediaSwitcherCard extends HTMLElement {
     const item = e.target.closest("[data-source]");
     const pick = e.target.closest("[data-player]");
     const btn = e.target.closest("[data-act]");
+    const zb = e.target.closest("[data-zact]");
     const p = this._player();
     if (!p || !this._hass) return;
     const st = this._state(p);
@@ -844,6 +1078,13 @@ class MediaSwitcherCard extends HTMLElement {
     if (item) {
       this._hass.callService("media_player", "select_source", { entity_id: p.entity, source: item.dataset.source });
       this._closeMenu();
+      return;
+    }
+    if (zb) {
+      const id = zb.closest(".zr").dataset.zone;
+      const zs = this._hass.states[id];
+      if (zb.dataset.zact === "mute") this._hass.callService("media_player", "volume_mute", { entity_id: id, is_volume_muted: !(zs && zs.attributes.is_volume_muted) });
+      else this._hass.callService("media_player", zs && zs.state === "off" ? "turn_on" : "turn_off", { entity_id: id });
       return;
     }
     if (!btn) return;
