@@ -8,11 +8,11 @@
 //
 //   type: custom:media-switcher-card
 //   defaults:                          # for every player that doesn't set its own
-//     artwork: right
+//     artwork: cover
 //   players:                           # first player whose rules match wins
 //     - entity: media_player.living_room_appletv
 //       when: { state_not: "off" }
-//       artwork: full
+//       artwork: material
 //     - entity: media_player.spotify
 //       when: { attribute: source, state: [Living Room Group] }
 //       power: false
@@ -29,7 +29,10 @@
 // Player options (also allowed under `defaults`):
 //   name                       # the title in the card header
 //   icon                       # not used by this card; the tile uses it
-//   artwork: right             # right | full | none
+//   artwork: cover             # none | cover | material | full_cover
+//                              #   cover: fills the card at its normal height
+//                              #   material: artwork on the right, the card takes its colour
+//                              #   full_cover: the card grows to show the whole artwork
 //   power: auto                # auto/true: only when the player supports it, false: never
 //   source: auto               # the source picker (needs a source list)
 //   volume: auto               # volume - and + buttons
@@ -37,17 +40,18 @@
 //   more_info: true            # the three dots; false hides them
 // Card options:
 //   transparent: false         # true removes the card background
+//   switcher: false            # true replaces the three dots with a player menu
 //   width / height             # px or a CSS length; a height clips, never scrolls
 //
 // The visual editor covers every option above.
 //
-// Theme variable: --media-switcher-card-scrim (the overlay for artwork: full).
+// Theme variable: --media-switcher-card-scrim (the faint overlay on the artwork).
 // The card itself is a normal ha-card, so the theme's card styling applies.
 
 const FEATURE = { VOLUME_SET: 4, TURN_ON: 128, TURN_OFF: 256, VOLUME_STEP: 1024, SELECT_SOURCE: 2048 };
 const NO_ART = ["off", "unavailable", "unknown"];
 const ENTITY_ID = /^[a-z0-9_]+\.[a-z0-9_]+$/;
-const ARTWORK = ["right", "full", "none"];
+const ARTWORK = ["none", "cover", "material", "full_cover"];
 const OPTION_KEYS = ["name", "icon", "artwork", "power", "source", "volume", "browse", "more_info"];
 const CSS_LENGTH = /^-?(?:\d+\.?\d*|\.\d+)(?:px|rem|em|%|vh|vw|dvh|svh|lvh|vmin|vmax)$/;
 
@@ -115,7 +119,7 @@ function normalizeOptions(o, where) {
   if (o.name !== undefined && o.name !== null) out.name = String(o.name);
   if (o.icon !== undefined && o.icon !== null) out.icon = String(o.icon);
   if (o.artwork !== undefined && o.artwork !== null) {
-    if (!ARTWORK.includes(o.artwork)) throw new Error(`media-switcher-card: ${where} 'artwork' must be right, full or none.`);
+    if (!ARTWORK.includes(o.artwork)) throw new Error(`media-switcher-card: ${where} 'artwork' must be none, cover, material or full_cover.`);
     out.artwork = o.artwork;
   }
   for (const k of ["power", "source", "volume", "browse"]) {
@@ -142,12 +146,13 @@ function normalize(config) {
       throw new Error(`media-switcher-card: ${where} needs a 'entity' that is a media_player.`);
     }
     const own = normalizeOptions(p, where);
-    const merged = { artwork: "right", power: true, source: true, volume: true, browse: true, more_info: true, ...defaults, ...own };
+    const merged = { artwork: "cover", power: true, source: true, volume: true, browse: true, more_info: true, ...defaults, ...own };
     return { entity: p.entity, ...merged, when: normalizeConditions(p.when, p.entity, where) };
   });
   return {
     players,
     transparent: config.transparent === true,
+    switcher: config.switcher === true,
     width: cssSize(config.width, "width"),
     height: cssSize(config.height, "height"),
   };
@@ -158,6 +163,9 @@ class MediaSwitcherCard extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this._active = -2;
+    this._manual = null;
+    this._menuKind = "source";
+    this._colors = new Map();
     this._inner = null;
     this._loading = false;
     this._menuOpen = false;
@@ -185,6 +193,7 @@ class MediaSwitcherCard extends HTMLElement {
   setConfig(config) {
     this._config = normalize(config);
     this._active = -2;
+    this._manual = null;
     this._closeMenu();
     this._render();
     if (this._hass) this.hass = this._hass;
@@ -193,7 +202,7 @@ class MediaSwitcherCard extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     if (!this._config) return;
-    const i = this._pick();
+    const i = this._manual !== null && this._config.players[this._manual] ? this._manual : this._pick();
     if (i !== this._active) {
       this._active = i;
       this._switch();
@@ -261,14 +270,16 @@ class MediaSwitcherCard extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>
         :host{display:block}
-        ha-card{${chrome}display:block;position:relative;box-sizing:border-box;overflow:hidden;${c.width ? `width:${c.width};max-width:100%;` : ""}${c.height ? `height:${c.height};` : ""}--msc-bg:var(--ha-card-background, var(--card-background-color, #1c1c1c))}
+        ha-card{${chrome}transition:background-color .6s;display:block;position:relative;box-sizing:border-box;overflow:hidden;${c.width ? `width:${c.width};max-width:100%;` : ""}${c.height ? `height:${c.height};` : ""}--msc-bg:var(--ha-card-background, var(--card-background-color, #1c1c1c))}
         .art{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .6s}
         .art.on{opacity:1}
         .art.none{display:none}
         .img{position:absolute;top:0;bottom:0;right:0;background-size:cover;background-position:center;background-repeat:no-repeat}
-        .art.right .img{height:100%;aspect-ratio:1/1;max-width:70%;-webkit-mask-image:linear-gradient(to right,transparent,#000 70%);mask-image:linear-gradient(to right,transparent,#000 70%)}
-        .art.full .img{left:0}
-        .art.full::after{content:"";position:absolute;inset:0;background:var(--media-switcher-card-scrim, linear-gradient(to right,color-mix(in srgb,var(--msc-bg) 88%,transparent),color-mix(in srgb,var(--msc-bg) 50%,transparent)))}
+        .img::after{content:"";position:absolute;inset:0;background:var(--media-switcher-card-scrim, linear-gradient(to right,rgba(0,0,0,.2),rgba(0,0,0,.03)))}
+        .art.cover .img,.art.full_cover .img{left:0}
+        .art.material .img{height:100%;aspect-ratio:1/1;max-width:70%;-webkit-mask-image:linear-gradient(to right,transparent,#000 70%);mask-image:linear-gradient(to right,transparent,#000 70%)}
+        ha-card.fit{aspect-ratio:1/1}
+        ha-card.fit .inner,ha-card.fit .inner>*{height:100%}
         .inner{position:relative;z-index:1;display:block;height:${sized}}
         .inner>*{display:block;height:${sized}}
         .ui{position:absolute;top:8px;right:8px;z-index:3;display:flex;align-items:center}
@@ -408,6 +419,8 @@ class MediaSwitcherCard extends HTMLElement {
     const url = show ? (this._hass.hassUrl ? this._hass.hassUrl(pic) : pic) : "";
     q(".img").style.backgroundImage = show ? `url("${String(url).replace(/"/g, "%22")}")` : "";
     art.className = `art ${p.artwork}${show ? " on" : ""}`;
+    this._card.classList.toggle("fit", show && p.artwork === "full_cover" && !this._config.height);
+    this._material(show && p.artwork === "material" && !this._config.transparent ? url : "");
 
     // power, source, more-info
     const powerOk = p.power !== false && supports(st, FEATURE.TURN_ON | FEATURE.TURN_OFF);
@@ -416,10 +429,16 @@ class MediaSwitcherCard extends HTMLElement {
     pwr.disabled = !st || st.state === "unavailable";
     const sources = st && Array.isArray(st.attributes.source_list) ? st.attributes.source_list : [];
     q(".src").hidden = !(p.source !== false && supports(st, FEATURE.SELECT_SOURCE) && sources.length);
-    q(".more").hidden = p.more_info === false;
+    const more = q(".more");
+    const sw = this._config.switcher;
+    more.hidden = !sw && p.more_info === false;
+    more.dataset.act = sw ? "switch" : "more";
+    more.setAttribute("aria-label", sw ? "Switch player" : "More info");
+    more.setAttribute("aria-haspopup", sw ? "true" : "false");
+    more.firstElementChild.setAttribute("icon", sw ? "mdi:swap-horizontal" : "mdi:dots-vertical");
     const ui = q(".ui");
     ui.hidden = !!([...ui.querySelectorAll(".ib")].every((b) => b.hidden));
-    if (q(".src").hidden) this._closeMenu();
+    if (this._menuOpen && this._menuKind === "source" && q(".src").hidden) this._closeMenu();
     if (this._menuOpen) this._fillMenu();
 
     // volume
@@ -429,6 +448,51 @@ class MediaSwitcherCard extends HTMLElement {
     this._placeVolume();
     const done = this._inner && this._inner.updateComplete;
     if (done && done.then) done.then(() => requestAnimationFrame(() => this._placeVolume()));
+  }
+
+  // `material`: the card takes the artwork's colour (taken from its left edge,
+  // which is where the artwork fades into the card) and the text follows.
+  _material(url) {
+    const card = this._card;
+    const clear = () => {
+      for (const k of ["background-color", "--primary-text-color", "--secondary-text-color", "--rgb-primary-text-color"]) card.style.removeProperty(k);
+    };
+    this._materialUrl = url;
+    if (!url) return clear();
+    const apply = (rgb) => {
+      if (this._materialUrl !== url) return;
+      if (!rgb) return clear();
+      const light = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255 > 0.6;
+      card.style.setProperty("background-color", `rgb(${rgb.join(",")})`);
+      card.style.setProperty("--primary-text-color", light ? "rgba(0,0,0,.87)" : "#fff");
+      card.style.setProperty("--secondary-text-color", light ? "rgba(0,0,0,.6)" : "rgba(255,255,255,.7)");
+      card.style.setProperty("--rgb-primary-text-color", light ? "0,0,0" : "255,255,255");
+    };
+    if (this._colors.has(url)) return apply(this._colors.get(url));
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      let rgb = null;
+      try {
+        const c = document.createElement("canvas");
+        c.width = c.height = 24;
+        const x = c.getContext("2d", { willReadFrequently: true });
+        x.drawImage(img, 0, 0, 24, 24);
+        const d = x.getImageData(0, 0, 3, 24).data;
+        const sum = [0, 0, 0];
+        for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k += 1) sum[k] += d[i + k];
+        rgb = sum.map((v) => Math.round(v / (d.length / 4)));
+      } catch (e) {
+        rgb = null;
+      }
+      this._colors.set(url, rgb);
+      apply(rgb);
+    };
+    img.onerror = () => {
+      this._colors.set(url, null);
+      apply(null);
+    };
+    img.src = url;
   }
 
   // The volume buttons sit on the row of the native transport controls, right
@@ -461,9 +525,22 @@ class MediaSwitcherCard extends HTMLElement {
 
   // ------------------------------------------------------------------ menu
   _fillMenu() {
+    const menu = this.shadowRoot.querySelector(".menu");
+    if (this._menuKind === "player") {
+      const auto = this._manual === null ? "" : '<button class="mi" role="menuitem" data-player="auto">Automatic</button>';
+      menu.innerHTML =
+        auto +
+        this._config.players
+          .map((pl, i) => {
+            const st = this._state(pl);
+            const label = pl.name || (st && st.attributes.friendly_name) || pl.entity;
+            return `<button class="mi${i === this._active ? " sel" : ""}" role="menuitem" data-player="${i}">${esc(label)}</button>`;
+          })
+          .join("");
+      return;
+    }
     const p = this._player();
     const st = this._state(p);
-    const menu = this.shadowRoot.querySelector(".menu");
     const sources = st && Array.isArray(st.attributes.source_list) ? st.attributes.source_list : [];
     const current = st ? st.attributes.source : undefined;
     menu.innerHTML = sources
@@ -471,7 +548,8 @@ class MediaSwitcherCard extends HTMLElement {
       .join("");
   }
 
-  _openMenu() {
+  _openMenu(kind) {
+    this._menuKind = kind;
     this._menuOpen = true;
     this._fillMenu();
     this.shadowRoot.querySelector(".menu").hidden = false;
@@ -488,10 +566,17 @@ class MediaSwitcherCard extends HTMLElement {
   // ----------------------------------------------------------------- actions
   _click(e) {
     const item = e.target.closest("[data-source]");
+    const pick = e.target.closest("[data-player]");
     const btn = e.target.closest("[data-act]");
     const p = this._player();
     if (!p || !this._hass) return;
     const st = this._state(p);
+    if (pick) {
+      this._manual = pick.dataset.player === "auto" ? null : Number(pick.dataset.player);
+      this._closeMenu();
+      this.hass = this._hass;
+      return;
+    }
     if (item) {
       this._hass.callService("media_player", "select_source", { entity_id: p.entity, source: item.dataset.source });
       this._closeMenu();
@@ -499,9 +584,10 @@ class MediaSwitcherCard extends HTMLElement {
     }
     if (!btn) return;
     const act = btn.dataset.act;
-    if (act === "source") {
-      if (this._menuOpen) this._closeMenu();
-      else this._openMenu();
+    if (act === "source" || act === "switch") {
+      const kind = act === "switch" ? "player" : "source";
+      if (this._menuOpen && this._menuKind === kind) this._closeMenu();
+      else this._openMenu(kind);
     } else if (act === "power") {
       this._hass.callService("media_player", st && st.state === "off" ? "turn_on" : "turn_off", { entity_id: p.entity });
     } else if (act === "more") {
@@ -521,11 +607,11 @@ class MediaSwitcherCard extends HTMLElement {
 
 
 // -------------------------------------------------------------------- editor
-const cap = (v) => v[0].toUpperCase() + v.slice(1);
 const DEFAULT_OPT = { value: "default", label: "Default" };
 const SHOW_OPTIONS = [DEFAULT_OPT, { value: "auto", label: "Show when supported" }, { value: "hide", label: "Hide" }];
 const MORE_OPTIONS = [DEFAULT_OPT, { value: "show", label: "Show" }, { value: "hide", label: "Hide" }];
-const ART_OPTIONS = [DEFAULT_OPT, ...ARTWORK.map((v) => ({ value: v, label: cap(v) }))];
+const ART_LABELS = { none: "None", cover: "Cover", material: "Material", full_cover: "Full cover" };
+const ART_OPTIONS = [DEFAULT_OPT, ...ARTWORK.map((v) => ({ value: v, label: ART_LABELS[v] }))];
 const TRI_FIELDS = ["power", "source", "volume", "browse"];
 const sel = (name, options) => ({ name, selector: { select: { mode: "dropdown", options } } });
 
@@ -539,6 +625,7 @@ const CARD_SCHEMA = [
     name: "",
     schema: [
       { name: "transparent", selector: { boolean: {} } },
+      { name: "switcher", selector: { boolean: {} } },
       { name: "width", selector: { text: {} } },
       { name: "height", selector: { text: {} } },
     ],
@@ -559,6 +646,7 @@ const RULE_SCHEMA = [
 const LABELS = {
   entity: "Entity",
   more_info: "More info (the three dots)",
+  switcher: "Player switcher (replaces the three dots)",
   state_not: "State is not",
   state: "State is",
   attribute: "Attribute (instead of the state)",

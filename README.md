@@ -18,7 +18,7 @@ players:
   - entity: media_player.living_room_appletv
     when:
       state_not: "off"
-    artwork: full
+    artwork: material
   - entity: media_player.spotify
     when:
       attribute: source
@@ -53,23 +53,24 @@ Each entry under `players` takes these, and so does `defaults` for every player 
 | `entity` | required | A `media_player` entity (a plain entity id also works as the whole entry). |
 | `when` | none | Rules, see above. No `when` means the player always matches. |
 | `name` | the entity name | The title in the header. |
-| `artwork` | `right` | `right` (the native look: the picture fades in from the right), `full` (behind everything, with a scrim for the text) or `none`. |
+| `artwork` | `cover` | `none`; `cover` (the picture fills the card at its normal height); `material` (the picture at the right, fading into a card that takes the picture's colour, with the text colour following); `full_cover` (the card grows to show the whole square picture; a `height` on the card wins). Every picture gets a faint gradient on top for the text. |
 | `power` | `auto` | The power button at the top right. `auto` or `true` show it when the player supports it, `false` never. |
 | `source` | `auto` | The source picker (the chevron at the top right). Needs a source list. |
 | `volume` | `auto` | Volume − and + buttons next to the playback controls, shown while the player is on. Uses `volume_up` and `volume_down` when the player supports them, otherwise moves `volume_set` by 5%. |
 | `browse` | `auto` | `false` hides the native browse button. |
-| `more_info` | `true` | The three dots at the top right. `false` hides them. |
+| `more_info` | `true` | The three dots at the top right. `false` hides them. Ignored when the card has `switcher: true`, which takes the same place. |
 | `icon` | | Not used by this card. It is kept for tiles that share the same `players` list. |
 
 ## Card options
 
 | Option | Default | Description |
 | --- | --- | --- |
+| `switcher` | `false` | `true` replaces the three dots with a player menu. It lists every configured player (name, else friendly name, else entity id), marks the current one, and shows an `Automatic` item once you have picked one by hand. A pick holds until you choose `Automatic` or the card is reloaded. |
 | `transparent` | `false` | `true` removes the card background, shadow, border and backdrop filter. |
 | `width` | | A number of pixels or a CSS length. Never wider than its container. |
 | `height` | | A number of pixels or a CSS length. The card clips and never scrolls. |
 
-Theme variable: `--media-switcher-card-scrim` is the overlay behind the text for `artwork: full` (default: the card background, fading from 88% to 50%). `--media-switcher-card-menu-background` is the background of the source menu (default: `--primary-background-color`, so it stays solid when your card background is translucent).
+Theme variable: `--media-switcher-card-scrim` is the faint gradient over the picture (default: black from 20% to 3%, left to right). `--media-switcher-card-menu-background` is the background of the source menu (default: `--primary-background-color`, so it stays solid when your card background is translucent).
 
 ## How it works, and what to expect
 

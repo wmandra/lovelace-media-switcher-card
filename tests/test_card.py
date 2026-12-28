@@ -10,6 +10,20 @@ from pathlib import Path
 
 from playwright.async_api import async_playwright
 
+import struct
+import zlib
+
+
+def solid(r, g, b, n=8, right=None):
+    """An n x n PNG in one colour; with `right`, the right half has that colour."""
+    row = bytes([r, g, b]) * (n // 2) + bytes(right or (r, g, b)) * (n - n // 2)
+    raw = b"".join(b"\x00" + row for _ in range(n))
+    def chunk(k, d):
+        c = struct.pack(">I", len(d)) + k + d
+        return c + struct.pack(">I", zlib.crc32(k + d) & 0xFFFFFFFF)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", n, n, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+
+
 JS = (Path(__file__).resolve().parent.parent / "lovelace-media-switcher-card.js").read_text()
 
 # The stub stands in for Home Assistant's hui-media-control-card: the same class
@@ -123,9 +137,11 @@ EVALUATE = """async()=>{
   // ---- artwork
   const art=(x)=>({cls:x.shadowRoot.querySelector('.art').className,bg:x.shadowRoot.querySelector('.img').style.backgroundImage});
   const ar=mk({players:[{entity:'media_player.spotify'}]});await tick();
-  out.art_right=art(ar);
-  const af=mk({players:[{entity:'media_player.spotify',artwork:'full'}]});await tick();
+  out.art_default=art(ar);
+  const af=mk({players:[{entity:'media_player.spotify',artwork:'full_cover'}]});await tick();
   out.art_full=art(af).cls;
+  const am=mk({players:[{entity:'media_player.spotify',artwork:'material'}]});await tick();
+  out.art_material=art(am).cls;
   const an=mk({players:[{entity:'media_player.spotify',artwork:'none'}]});await tick();
   out.art_none=art(an).cls;
   const ao=mk({players:[{entity:'media_player.appletv'}]});await tick();
@@ -134,13 +150,79 @@ EVALUATE = """async()=>{
   out.art_local_wins=art(ap).bg;
   const ag=mk({players:[{entity:'media_player.alexa'}]},base({'media_player.alexa':S('idle',{})}));await tick();
   out.art_no_picture=art(ag).cls;
-  out.art_right_mask=(()=>{const m=cs(ar.shadowRoot.querySelector('.img'),'maskImage')||cs(ar.shadowRoot.querySelector('.img'),'webkitMaskImage');return /linear-gradient/.test(m)})();
-  out.art_right_square=(()=>{const r=ar.shadowRoot.querySelector('.img').getBoundingClientRect();return Math.abs(r.width-r.height)<2||r.width===0})();
-  out.art_full_fills=(()=>{const c=af.shadowRoot.querySelector('ha-card');const r=af.shadowRoot.querySelector('.img').getBoundingClientRect();return [Math.round(r.width)===c.clientWidth,Math.round(r.height)===c.clientHeight]})();
+  const img=(x)=>x.shadowRoot.querySelector('.img');
+  out.art_material_mask=(()=>{const m=cs(img(am),'maskImage')||cs(img(am),'webkitMaskImage');return /linear-gradient/.test(m)})();
+  out.art_material_square=(()=>{const r=img(am).getBoundingClientRect();return Math.abs(r.width-r.height)<2&&r.width>0})();
+  out.art_cover_fills=(()=>{const c=ar.shadowRoot.querySelector('ha-card');const r=img(ar).getBoundingClientRect();return [Math.round(r.width)===c.clientWidth,Math.round(r.height)===c.clientHeight,cs(img(ar),'maskImage')]})();
+  out.art_cover_height=(()=>{const c=ar.shadowRoot.querySelector('ha-card');return [c.classList.contains('fit'),c.clientHeight<400]})();
+  out.art_full_cover=(()=>{const c=af.shadowRoot.querySelector('ha-card');const r=img(af).getBoundingClientRect();return [c.classList.contains('fit'),Math.abs(c.clientWidth-c.clientHeight)<=1,Math.round(r.width)===c.clientWidth,Math.round(r.height)===c.clientHeight]})();
+  out.art_full_cover_height_set=(()=>{const x=mk({height:'200px',players:[{entity:'media_player.spotify',artwork:'full_cover'}]});return x.shadowRoot.querySelector('ha-card')})();await tick();
+  out.art_full_cover_height_set=[out.art_full_cover_height_set.classList.contains('fit'),Math.round(out.art_full_cover_height_set.getBoundingClientRect().height)];
+  out.art_full_cover_off=(()=>{const x=mk({players:[{entity:'media_player.appletv',artwork:'full_cover'}]});return x.shadowRoot.querySelector('ha-card')})();await tick();
+  out.art_full_cover_off=out.art_full_cover_off.classList.contains('fit');
   out.art_not_clickable=cs(ar.shadowRoot.querySelector('.art'),'pointerEvents');
-  out.art_scrim=(()=>{const c=getComputedStyle(af.shadowRoot.querySelector('.art'),'::after');return [c.content,/gradient/.test(c.backgroundImage)]})();
-  af.style.setProperty('--media-switcher-card-scrim','rgb(1, 2, 3)');
-  out.art_scrim_var=getComputedStyle(af.shadowRoot.querySelector('.art'),'::after').backgroundColor;
+  out.art_scrim=(()=>{const c=getComputedStyle(img(ar),'::after');return [c.content,/gradient/.test(c.backgroundImage),/rgba\\(0, 0, 0, 0\\.(2|03)/.test(c.backgroundImage)]})();
+  out.art_scrim_all=[af,am].map(x=>/gradient/.test(getComputedStyle(img(x),'::after').backgroundImage));
+  ar.style.setProperty('--media-switcher-card-scrim','rgb(1, 2, 3)');
+  out.art_scrim_var=getComputedStyle(img(ar),'::after').backgroundColor;
+  // material colour and text
+  const matCard=(pic)=>{const x=mk({players:[{entity:'media_player.spotify',artwork:'material'}]},base({'media_player.spotify':S('playing',{supported_features:FEAT.VOLUME_SET,entity_picture:pic})}));return x};
+  const mr=matCard('/art/red.png');await tick(300);
+  const mw=matCard('/art/white.png');await tick(300);
+  const mc=(x)=>{const c=x.shadowRoot.querySelector('ha-card');return [c.style.backgroundColor,c.style.getPropertyValue('--primary-text-color'),cs(x.shadowRoot.querySelector('.ib'),'color')]};
+  out.material_red=mc(mr);
+  out.material_white=mc(mw);
+  const mb=matCard('/art/missing.png');await tick(300);
+  out.material_plain=mc(mb);
+  const mt=mk({transparent:true,players:[{entity:'media_player.spotify',artwork:'material'}]},base({'media_player.spotify':S('playing',{entity_picture:'/art/red.png'})}));await tick(300);
+  out.material_transparent=[mt.shadowRoot.querySelector('ha-card').style.getPropertyValue('--primary-text-color'),cs(mt.shadowRoot.querySelector('ha-card'),'backgroundColor')];
+  const mo=matCard('/art/red.png');await tick(300);
+  upd(mo,{'media_player.spotify':S('off',{supported_features:FEAT.VOLUME_SET,entity_picture:'/art/red.png'})});await tick();
+  out.material_off_clears=mo.shadowRoot.querySelector('ha-card').style.getPropertyValue('--primary-text-color');
+
+  // ---- switcher
+  let sxEvent=0;
+  const sxCfg={switcher:true,players:[{entity:'media_player.appletv',when:{state_not:'off'},name:'TV'},{entity:'media_player.spotify',when:{state:'playing'}},{entity:'media_player.alexa'}]};
+  const sxMain=mk(sxCfg);await tick();
+  sxMain.addEventListener('hass-more-info',()=>sxEvent++);
+  const mn=(x)=>x.shadowRoot.querySelector('.menu');
+  const items=(x)=>[...mn(x).querySelectorAll('.mi')].map(b=>b.textContent);
+  const entOf=(x)=>inner(x).cfg.entity;
+  out.sw_button=(()=>{const b=sxMain.shadowRoot.querySelector('.more');return [b.hidden,b.dataset.act,b.firstElementChild.getAttribute('icon')]})();
+  sxMain.shadowRoot.querySelector('.more').click();await tick();
+  out.sw_menu=[mn(sxMain).hidden,items(sxMain),mn(sxMain).querySelector('.sel').dataset.player,sxEvent];
+  mn(sxMain).querySelector('[data-player="2"]').click();await tick();
+  out.sw_pick=[entOf(sxMain),mn(sxMain).hidden,sxMain.style.display];
+  sxMain.shadowRoot.querySelector('.more').click();await tick();
+  out.sw_auto_item=[items(sxMain),mn(sxMain).querySelector('.sel').dataset.player];
+  mn(sxMain).querySelector('[data-player="auto"]').click();await tick();
+  out.sw_auto=entOf(sxMain);
+  sxMain.shadowRoot.querySelector('.more').click();await tick();
+  out.sw_auto_gone=items(sxMain);
+  upd(sxMain,{'media_player.alexa':S('playing',{})});await tick();
+  out.sw_menu_survives=mn(sxMain).hidden;
+  mn(sxMain).hidden=true;
+  sxMain.shadowRoot.querySelector('.more').click();await tick();mn(sxMain).querySelector('[data-player="2"]').click();await tick();
+  upd(sxMain,{'media_player.appletv':S('playing',{})});await tick();
+  out.sw_manual_holds=entOf(sxMain);
+  sxMain.setConfig(sxCfg);sxMain.hass=hassOf(base());await tick();
+  out.sw_reset=entOf(sxMain);
+  const sx2=mk({switcher:true,players:[{entity:'media_player.appletv',more_info:false},{entity:'media_player.alexa'}]},base({'media_player.appletv':S('playing',{supported_features:FEAT.SELECT_SOURCE,source_list:['Plex','TV'],source:'Plex'})}));await tick();
+  out.sw_ignores_more_info=sx2.shadowRoot.querySelector('.more').hidden;
+  sx2.shadowRoot.querySelector('.src').click();await tick();
+  const srcItems=items(sx2);
+  sx2.shadowRoot.querySelector('.more').click();await tick();
+  out.sw_kinds=[srcItems,items(sx2),mn(sx2).hidden];
+  sx2.shadowRoot.querySelector('.more').click();await tick();
+  out.sw_toggle=mn(sx2).hidden;
+  const sx3=mk({players:[{entity:'media_player.appletv'},{entity:'media_player.alexa'}]});await tick();
+  out.sw_off=(()=>{const b=sx3.shadowRoot.querySelector('.more');return [b.hidden,b.dataset.act,b.firstElementChild.getAttribute('icon')]})();
+  const sxn=mk({switcher:true,players:[{entity:'media_player.spotify',name:'Kitchen'}]},base({'media_player.spotify':S('playing',{friendly_name:'Spot'})}));await tick();
+  sxn.shadowRoot.querySelector('.more').click();await tick();
+  out.sw_label_order=items(sxn);
+  const sxf=mk({switcher:true,players:[{entity:'media_player.spotify'}]},base({'media_player.spotify':S('playing',{friendly_name:'Spot'})}));await tick();
+  sxf.shadowRoot.querySelector('.more').click();await tick();
+  out.sw_label_friendly=items(sxf);
 
   // ---- power
   const pw=(x)=>x.shadowRoot.querySelector('.pwr');
@@ -235,7 +317,7 @@ EVALUATE = """async()=>{
 
   // ---- per-player options swap when the active player changes
   const sw=mk({players:[
-    {entity:'media_player.appletv',when:{state_not:'off'},artwork:'full'},
+    {entity:'media_player.appletv',when:{state_not:'off'},artwork:'cover'},
     {entity:'media_player.alexa',power:false,artwork:'none'}]},base({'media_player.appletv':S('playing',{supported_features:FEAT.TURN_ON|FEAT.TURN_OFF|FEAT.VOLUME_STEP|FEAT.SELECT_SOURCE,source_list:['A'],entity_picture:'/p'})}));await tick(80);
   const snap=()=>({art:sw.shadowRoot.querySelector('.art').className,power:sw.shadowRoot.querySelector('.pwr').hidden,src:sw.shadowRoot.querySelector('.src').hidden,vol:sw.shadowRoot.querySelector('.vol').hidden,ent:ent(sw)});
   out.swap_a=snap();
@@ -274,7 +356,7 @@ EVALUATE = """async()=>{
     return {ed,got,card:ed.querySelector('ha-form.card'),defaults:ed.querySelector('ha-form.defaults'),players:()=>[...ed.querySelectorAll('.list > .player')],pf:(i)=>ed.querySelectorAll('.list > .player')[i].querySelector('ha-form.pform'),rules:(i)=>[...ed.querySelectorAll('.list > .player')[i].querySelectorAll('.rule')],btn:(i,c)=>ed.querySelectorAll('.list > .player')[i].querySelector(c)}};
   const chg=(form,value)=>form.dispatchEvent(new CustomEvent('value-changed',{detail:{value}}));
   const names=(schema)=>schema.flatMap(s=>s.schema?s.schema.map(f=>f.name):[s.name]);
-  const base2={type:'custom:media-switcher-card',defaults:{artwork:'full'},players:[{entity:'media_player.a',when:{state_not:'off'},power:false,artwork:'right'},{entity:'media_player.b',when:[{attribute:'source',state:['X','Y']},{entity:'sensor.z',state:'on'}]},{entity:'media_player.c'}]};
+  const base2={type:'custom:media-switcher-card',defaults:{artwork:'cover'},players:[{entity:'media_player.a',when:{state_not:'off'},power:false,artwork:'material'},{entity:'media_player.b',when:[{attribute:'source',state:['X','Y']},{entity:'sensor.z',state:'on'}]},{entity:'media_player.c'}]};
   out.ed_structure=(()=>{const m=mkEd(base2);return [names(m.card.schema),names(m.defaults.schema),m.players().length,names(m.pf(0).schema),m.rules(0).length,m.rules(1).length,m.rules(2).length,names(m.rules(1)[0].querySelector('ha-form').schema)]})();
   out.ed_form_data=(()=>{const m=mkEd(base2);return [m.pf(0).data,m.pf(2).data.power,m.defaults.data.artwork,m.rules(1)[0].querySelector('ha-form').data,m.card.data]})();
   out.ed_more_info_form=(()=>{const m=mkEd({players:[{entity:'media_player.a',more_info:false},{entity:'media_player.b',more_info:true},{entity:'media_player.c'}]});return [0,1,2].map(i=>m.pf(i).data.more_info)})();
@@ -305,7 +387,7 @@ EVALUATE = """async()=>{
   out.ed_stub=(()=>{const m=mkEd(undefined);return [m.players().length,m.card.data]})();
   out.ed_registered=!!customElements.get('media-switcher-card-editor');
   out.ed_via_card=customElements.get('media-switcher-card').getConfigElement().localName;
-  out.ed_emits_valid=(()=>{const m=mkEd({players:[{entity:'media_player.a'}]});m.btn(0,'.add-rule').click();chg(m.rules(0)[0].querySelector('ha-form'),{state:['on']});m.ed.setConfig(m.got.at(-1));chg(m.pf(0),{...m.pf(0).data,artwork:'full',power:'hide'});return err(m.got.at(-1))})();
+  out.ed_emits_valid=(()=>{const m=mkEd({players:[{entity:'media_player.a'}]});m.btn(0,'.add-rule').click();chg(m.rules(0)[0].querySelector('ha-form'),{state:['on']});m.ed.setConfig(m.got.at(-1));chg(m.pf(0),{...m.pf(0).data,artwork:'cover',power:'hide'});return err(m.got.at(-1))})();
 
   // ---- misc
   out.sizes=[a.getCardSize(),a.getGridOptions()];
@@ -318,7 +400,7 @@ EVALUATE = """async()=>{
     err({}),err({players:[]}),err({players:'media_player.x'}),err({players:[{}]}),err({players:[{entity:'light.x'}]}),
     err({players:[{entity:'media_player.x',when:{}}]}),err({players:[{entity:'media_player.x',when:{state:'on',entity:'bad'}}]}),
     err({players:[{entity:'media_player.x',when:'on'}]}),err({players:[{entity:'media_player.x',when:{state:'on',attribute:''}}]}),
-    err({players:[{entity:'media_player.x',artwork:'left'}]}),err({players:[{entity:'media_player.x',power:'yes'}]}),
+    err({players:[{entity:'media_player.x',artwork:'right'}]}),err({players:[{entity:'media_player.x',power:'yes'}]}),
     err({players:[{entity:'media_player.x',volume:1}]}),err({players:[{entity:'media_player.x',more_info:'no'}]}),
     err({players:[{entity:'media_player.x'}],defaults:{artwork:'big'}}),err({players:[{entity:'media_player.x'}],width:-5}),
     err({players:[{entity:'media_player.x'}],height:'tall'}),err(null),err('x'),
@@ -355,7 +437,10 @@ async def main():
             ),
         )
         png = bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360f8ffff3f0005fe02fea7d6a24e0000000049454e44ae426082")
-        await page.route("http://ha.test/**", lambda r: r.fulfill(content_type="image/png", body=png))
+        await page.route("http://ha.test/**", lambda r: r.fulfill(content_type="image/png", body=png, headers={"access-control-allow-origin": "*"}))
+        await page.route("http://ha.test/art/missing.png", lambda r: r.fulfill(content_type="image/png", body=b"not an image", headers={"access-control-allow-origin": "*"}))
+        await page.route("http://ha.test/art/red.png", lambda r: r.fulfill(content_type="image/png", body=solid(200, 40, 40, right=(245, 245, 245)), headers={"access-control-allow-origin": "*"}))
+        await page.route("http://ha.test/art/white.png", lambda r: r.fulfill(content_type="image/png", body=solid(245, 245, 245), headers={"access-control-allow-origin": "*"}))
         await page.goto("http://card.test/")
         await page.add_script_tag(content=SETUP)
         await page.add_script_tag(content=JS)
@@ -387,13 +472,35 @@ async def main():
     t("native: text uses the theme colour, not the card's", o["native_text_color"], "rgb(238, 238, 238)")
     t("native: the injected style survives a re-render of the native card", o["style_survives_rerender"], True)
 
-    t("artwork right: image, fades, square", [o["art_right"]["cls"], o["art_right"]["bg"].startswith('url("http://ha.test/api/media_player_proxy/spotify'), o["art_right_mask"], o["art_right_square"]], ["art right on", True, True, True])
-    t("artwork full: fills the card, with a scrim", [o["art_full"], o["art_full_fills"], o["art_scrim"][1]], ["art full on", [True, True], True])
+    t("artwork default is cover: the image, filling the card with no fade", [o["art_default"]["cls"], o["art_default"]["bg"].startswith('url("http://ha.test/api/media_player_proxy/spotify'), o["art_cover_fills"]], ["art cover on", True, [True, True, "none"]])
+    t("cover keeps the normal card height", o["art_cover_height"], [False, True])
+    t("material: artwork at the right, square, fading into the card", [o["art_material"], o["art_material_mask"], o["art_material_square"]], ["art material on", True, True])
+    t("full_cover: the card is as tall as it is wide and the art fills it", [o["art_full"], o["art_full_cover"]], ["art full_cover on", [True, True, True, True]])
+    t("full_cover: a set height wins, and nothing grows while the player is off", [o["art_full_cover_height_set"], o["art_full_cover_off"]], [[False, 200], False])
+    t("every shown artwork gets the faint gradient", [o["art_scrim"][1], o["art_scrim"][2], o["art_scrim_all"]], [True, True, [True, True]])
+    t("material: the card takes the artwork colour; light text on dark, plain card with no art colour yet", [o["material_red"][0], o["material_red"][1], o["material_red"][2]], ["rgb(200, 40, 40)", "#fff", "rgb(255, 255, 255)"])
+    t("material: dark text on a light artwork", [o["material_white"][0], o["material_white"][1]], ["rgb(245, 245, 245)", "rgba(0,0,0,.87)"])
+    t("material: when the artwork cannot be read the theme stays", o["material_plain"][1], "")
+    t("material: transparent keeps the theme and the text colours", o["material_transparent"], ["", "rgba(0, 0, 0, 0)"])
+    t("material: colour is removed when the artwork goes", o["material_off_clears"], "")
     t("artwork scrim follows the theme variable", o["art_scrim_var"], "rgb(1, 2, 3)")
     t("artwork none: not drawn", o["art_none"], "art none")
-    t("artwork is hidden while the player is off", o["art_off"], "art right")
+    t("artwork is hidden while the player is off", o["art_off"], "art cover")
     t("entity_picture_local wins and goes through hassUrl", o["art_local_wins"], 'url("http://ha.test/local/a.jpg")')
-    t("no picture, no artwork", o["art_no_picture"], "art right")
+    t("no picture, no artwork", o["art_no_picture"], "art cover")
+    t("switcher: replaces the three dots, same place", o["sw_button"], [False, "switch", "mdi:swap-horizontal"])
+    t("switcher: menu lists every configured player, current marked, no more-info event", o["sw_menu"], [False, ["TV", "media_player.spotify", "media_player.alexa"], "1", 0])
+    t("switcher: picking a player shows it and closes the menu", o["sw_pick"], ["media_player.alexa", True, ""])
+    t("switcher: an Automatic item appears once a player was picked, and the pick is marked", o["sw_auto_item"], [["Automatic", "TV", "media_player.spotify", "media_player.alexa"], "2"])
+    t("switcher: Automatic goes back to the rules", o["sw_auto"], "media_player.spotify")
+    t("switcher: after Automatic the item is gone, and an open player menu survives state updates", [o["sw_auto_gone"][0], o["sw_menu_survives"]], ["TV", False])
+    t("switcher: a manual pick holds while states change", o["sw_manual_holds"], "media_player.alexa")
+    t("switcher: setConfig drops the manual pick", o["sw_reset"], "media_player.spotify")
+    t("switcher: stays when a player hides more_info", o["sw_ignores_more_info"], False)
+    t("switcher: the source menu and the player menu share one menu and swap", o["sw_kinds"], [["Plex", "TV"], ["media_player.appletv", "media_player.alexa"], False])
+    t("switcher: the button toggles its menu", o["sw_toggle"], True)
+    t("no switcher: the dots stay", o["sw_off"], [False, "more", "mdi:dots-vertical"])
+    t("switcher: label is name, then friendly name, then entity", [o["sw_label_order"], o["sw_label_friendly"]], [["Kitchen"], ["Spot"]])
     t("artwork never takes clicks", o["art_not_clickable"], "none")
 
     t("power: shown for a player that supports it", o["power_shown"], [False, False])
@@ -429,7 +536,7 @@ async def main():
     t("more-info: shown, fires hass-more-info", [o["more_shown"], o["more_event"]], [False, {"entityId": "media_player.alexa"}])
     t("more-info: false hides it", o["more_false"], True)
 
-    t("per-player options: Apple TV", o["swap_a"], {"art": "art full on", "power": False, "src": False, "vol": False, "ent": "media_player.appletv"})
+    t("per-player options: Apple TV", o["swap_a"], {"art": "art cover on", "power": False, "src": False, "vol": False, "ent": "media_player.appletv"})
     t("per-player options swap with the player", o["swap_b"], {"art": "art none", "power": True, "src": True, "vol": True, "ent": "media_player.alexa"})
     t("per-player options swap back", o["swap_c"], o["swap_a"])
     t("the source menu closes when the player switches", o["menu_closed_on_switch"], [True, True])
@@ -451,20 +558,20 @@ async def main():
     t("error text", o["error_text"], "media-switcher-card: 'players' must be a list with at least one media player.")
     t("size error text", o["error_text_size"], "media-switcher-card: 'width' must be a number of pixels or a CSS length such as 120, \"50%\" or \"calc(100% - 20px)\".")
 
-    t("editor: forms and counts", o["ed_structure"], [["transparent", "width", "height"], ["artwork", "power", "source", "volume", "browse", "more_info"], 3, ["entity", "name", "icon", "artwork", "power", "source", "volume", "browse", "more_info"], 1, 2, 0, ["entity", "attribute", "state", "state_not"]])
-    t("editor: config values become form values", o["ed_form_data"][:4], [{"entity": "media_player.a", "when": {"state_not": "off"}, "power": "hide", "artwork": "right", "source": "default", "volume": "default", "browse": "default", "more_info": "default"}, "default", "full", {"attribute": "source", "state": ["X", "Y"]}])
+    t("editor: forms and counts", o["ed_structure"], [["transparent", "switcher", "width", "height"], ["artwork", "power", "source", "volume", "browse", "more_info"], 3, ["entity", "name", "icon", "artwork", "power", "source", "volume", "browse", "more_info"], 1, 2, 0, ["entity", "attribute", "state", "state_not"]])
+    t("editor: config values become form values", o["ed_form_data"][:4], [{"entity": "media_player.a", "when": {"state_not": "off"}, "power": "hide", "artwork": "material", "source": "default", "volume": "default", "browse": "default", "more_info": "default"}, "default", "cover", {"attribute": "source", "state": ["X", "Y"]}])
     t("editor: more_info shows as hide, show or default", o["ed_more_info_form"], ["hide", "show", "default"])
-    t("editor: select options", o["ed_selects"], [["default", "auto", "hide"], ["default", "show", "hide"], ["default", "right", "full", "none"]])
+    t("editor: select options", o["ed_selects"], [["default", "auto", "hide"], ["default", "show", "hide"], ["default", "none", "cover", "material", "full_cover"]])
     t("editor: the player picks a media player, a rule's entity is optional", o["ed_entity_selectors"], ["media_player", True, True, False])
     t("editor: labels", o["ed_labels"], ["More info (the three dots)", "State is not", "Artwork"])
-    t("editor: a player change keeps the rest of the config", o["ed_player_change"], [{"entity": "media_player.a", "when": {"state_not": "off"}, "name": "Living", "artwork": "none", "power": "auto"}, "media_player.b", 3, {"artwork": "full"}, "custom:media-switcher-card"])
+    t("editor: a player change keeps the rest of the config", o["ed_player_change"], [{"entity": "media_player.a", "when": {"state_not": "off"}, "name": "Living", "artwork": "none", "power": "auto"}, "media_player.b", 3, {"artwork": "cover"}, "custom:media-switcher-card"])
     t("editor: a value that did not change keeps its written form (true stays true)", o["ed_true_kept"], {"entity": "media_player.a", "power": True, "volume": "auto", "name": "N"})
     t("editor: hide is false, show is true, default removes the key", o["ed_hide_show_default"], {"entity": "media_player.a", "power": "auto", "more_info": True, "source": False, "volume": "auto"})
     t("editor: keys the form does not know are kept", o["ed_unknown_kept"], {"entity": "media_player.a", "foo": "bar", "when": {"state": "on"}, "name": "N"})
     t("editor: an emptied field is dropped", o["ed_empty_dropped"], {"entity": "media_player.a"})
     t("editor: defaults change, and disappear when all are default", o["ed_defaults_change"], [{"power": False, "artwork": "none"}, {"type": None} if False else o["ed_defaults_change"][1]])
     t("editor: no defaults left means no 'defaults' key", "defaults" in o["ed_defaults_change"][1], False)
-    t("editor: a card change keeps players and defaults", o["ed_card_change"], [True, 200, False, 3, {"artwork": "full"}])
+    t("editor: a card change keeps players and defaults", o["ed_card_change"], [True, 200, False, 3, {"artwork": "cover"}])
     t("editor: add a player", o["ed_add_player"], [{"entity": ""}, 4, 4])
     t("editor: add to an empty card", o["ed_add_to_empty"], [[{"entity": ""}], 1])
     t("editor: remove a player", o["ed_remove_player"], [["media_player.a", "media_player.c"], 2])
