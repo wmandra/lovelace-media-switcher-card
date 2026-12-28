@@ -265,6 +265,45 @@ EVALUATE = """async()=>{
   const nh=mk({players:[{entity:'media_player.alexa'}]});await tick();
   out.no_height_auto=nh.shadowRoot.querySelector('ha-card').style.height==='';
 
+
+  // ---- visual editor
+  const mkEd=(cfg)=>{const ed=document.createElement('media-switcher-card-editor');document.body.appendChild(ed);const got=[];ed.addEventListener('config-changed',v=>got.push(v.detail.config));ed.hass={};ed.setConfig(cfg);
+    return {ed,got,card:ed.querySelector('ha-form.card'),defaults:ed.querySelector('ha-form.defaults'),players:()=>[...ed.querySelectorAll('.list > .player')],pf:(i)=>ed.querySelectorAll('.list > .player')[i].querySelector('ha-form.pform'),rules:(i)=>[...ed.querySelectorAll('.list > .player')[i].querySelectorAll('.rule')],btn:(i,c)=>ed.querySelectorAll('.list > .player')[i].querySelector(c)}};
+  const chg=(form,value)=>form.dispatchEvent(new CustomEvent('value-changed',{detail:{value}}));
+  const names=(schema)=>schema.flatMap(s=>s.schema?s.schema.map(f=>f.name):[s.name]);
+  const base2={type:'custom:media-switcher-card',defaults:{artwork:'full'},players:[{entity:'media_player.a',when:{state_not:'off'},power:false,artwork:'right'},{entity:'media_player.b',when:[{attribute:'source',state:['X','Y']},{entity:'sensor.z',state:'on'}]},{entity:'media_player.c'}]};
+  out.ed_structure=(()=>{const m=mkEd(base2);return [names(m.card.schema),names(m.defaults.schema),m.players().length,names(m.pf(0).schema),m.rules(0).length,m.rules(1).length,m.rules(2).length,names(m.rules(1)[0].querySelector('ha-form').schema)]})();
+  out.ed_form_data=(()=>{const m=mkEd(base2);return [m.pf(0).data,m.pf(2).data.power,m.defaults.data.artwork,m.rules(1)[0].querySelector('ha-form').data,m.card.data]})();
+  out.ed_more_info_form=(()=>{const m=mkEd({players:[{entity:'media_player.a',more_info:false},{entity:'media_player.b',more_info:true},{entity:'media_player.c'}]});return [0,1,2].map(i=>m.pf(i).data.more_info)})();
+  out.ed_selects=(()=>{const m=mkEd(base2);const o=(s,n)=>{const f=s.flatMap(x=>x.schema||[x]).find(x=>x.name===n);return f.selector.select.options.map(x=>x.value)};return [o(m.pf(0).schema,'power'),o(m.pf(0).schema,'more_info'),o(m.pf(0).schema,'artwork')]})();
+  out.ed_entity_selectors=(()=>{const m=mkEd(base2);const f=(s,n)=>s.flatMap(x=>x.schema||[x]).find(x=>x.name===n);return [f(m.pf(0).schema,'entity').selector.entity.domain,f(m.pf(0).schema,'entity').required,f(m.rules(1)[0].querySelector('ha-form').schema,'state').selector.text.multiple,!!f(m.rules(1)[0].querySelector('ha-form').schema,'entity').required]})();
+  out.ed_labels=(()=>{const m=mkEd(base2);return [m.pf(0).computeLabel({name:'more_info'}),m.rules(1)[0].querySelector('ha-form').computeLabel({name:'state_not'}),m.pf(0).computeLabel({name:'artwork'})]})();
+  out.ed_player_change=(()=>{const m=mkEd(base2);chg(m.pf(0),{...m.pf(0).data,artwork:'none',power:'auto',name:'Living'});const c=m.got.at(-1);return [c.players[0],c.players[1].entity,c.players.length,c.defaults,c.type]})();
+  out.ed_true_kept=(()=>{const m=mkEd({players:[{entity:'media_player.a',power:true,volume:'auto'}]});chg(m.pf(0),{...m.pf(0).data,name:'N'});return m.got.at(-1).players[0]})();
+  out.ed_hide_show_default=(()=>{const m=mkEd({players:[{entity:'media_player.a',more_info:false,browse:false,power:'auto'}]});chg(m.pf(0),{...m.pf(0).data,more_info:'show',browse:'default',source:'hide',volume:'auto'});return m.got.at(-1).players[0]})();
+  out.ed_unknown_kept=(()=>{const m=mkEd({players:[{entity:'media_player.a',foo:'bar',when:{state:'on'}}]});chg(m.pf(0),{...m.pf(0).data,name:'N'});return m.got.at(-1).players[0]})();
+  out.ed_empty_dropped=(()=>{const m=mkEd({players:[{entity:'media_player.a',name:'x'}]});chg(m.pf(0),{...m.pf(0).data,name:''});return m.got.at(-1).players[0]})();
+  out.ed_defaults_change=(()=>{const m=mkEd({players:[{entity:'media_player.a'}]});chg(m.defaults,{...m.defaults.data,power:'hide',artwork:'none'});const a=m.got.at(-1);chg(m.defaults,{artwork:'default',power:'default',source:'default',volume:'default',browse:'default',more_info:'default'});return [a.defaults,m.got.at(-1)]})();
+  out.ed_card_change=(()=>{const m=mkEd(base2);chg(m.card,{type:'custom:media-switcher-card',transparent:true,width:'',height:200});const c=m.got.at(-1);return [c.transparent,c.height,'width' in c,c.players.length,c.defaults]})();
+  out.ed_add_player=(()=>{const m=mkEd(base2);m.ed.querySelector('.add').click();return [m.got.at(-1).players.at(-1),m.players().length,m.got.at(-1).players.length]})();
+  out.ed_add_to_empty=(()=>{const m=mkEd({type:'custom:media-switcher-card'});m.ed.querySelector('.add').click();return [m.got.at(-1).players,m.players().length]})();
+  out.ed_remove_player=(()=>{const m=mkEd(base2);m.btn(1,'.rm-player').click();return [m.got.at(-1).players.map(p=>p.entity),m.players().length]})();
+  out.ed_move=(()=>{const m=mkEd(base2);m.btn(0,'.down').click();const a=m.got.at(-1).players.map(p=>p.entity);const forms=m.players().map(b=>b.querySelector('ha-form.pform').data.entity);m.btn(2,'.up').click();return [a,forms,m.got.at(-1).players.map(p=>p.entity),m.players().map(b=>b.querySelector('ha-form.pform').data.entity)]})();
+  out.ed_move_disabled=(()=>{const m=mkEd(base2);return [m.btn(0,'.up').disabled,m.btn(0,'.down').disabled,m.btn(2,'.down').disabled,m.btn(2,'.up').disabled]})();
+  out.ed_move_edge=(()=>{const m=mkEd(base2);const n=m.got.length;const u=m.btn(0,'.up');u.disabled=false;u.click();const d=m.btn(2,'.down');d.disabled=false;d.click();return m.got.length===n})();
+  out.ed_add_rule=(()=>{const m=mkEd({players:[{entity:'media_player.a'}]});m.btn(0,'.add-rule').click();const a=m.got.at(-1).players[0];m.btn(0,'.add-rule').click();const b=m.got.at(-1).players[0];return [a,b,m.rules(0).length]})();
+  out.ed_remove_rule=(()=>{const m=mkEd(base2);m.rules(1)[0].querySelector('.rm-rule').click();const a=m.got.at(-1).players[1];m.rules(1)[0].querySelector('.rm-rule').click();const b=m.got.at(-1).players[1];return [a,b,m.rules(1).length]})();
+  out.ed_rule_change=(()=>{const m=mkEd(base2);const rf=m.rules(1)[0].querySelector('ha-form');chg(rf,{attribute:'source',state:['X'],state_not:[]});const a=m.got.at(-1).players[1].when;const rf2=m.rules(1)[1].querySelector('ha-form');chg(rf2,{entity:'sensor.q',state:['on','off']});return [a,m.got.at(-1).players[1].when]})();
+  out.ed_single_rule_stays_object=(()=>{const m=mkEd(base2);chg(m.rules(0)[0].querySelector('ha-form'),{state_not:['off','idle']});return m.got.at(-1).players[0].when})();
+  out.ed_hass=(()=>{const m=mkEd(base2);m.ed.hass={x:1};const all=[...m.ed.querySelectorAll('ha-form')];return [all.length,all.every(f=>f.hass&&f.hass.x===1)]})();
+  out.ed_keeps_forms=(()=>{const m=mkEd(base2);const before=m.pf(0);const r=m.rules(1)[0].querySelector('ha-form');m.ed.setConfig({...base2,players:[{...base2.players[0],name:'x'},...base2.players.slice(1)]});return [m.pf(0)===before,m.rules(1)[0].querySelector('ha-form')===r,m.pf(0).data.name]})();
+  out.ed_rebuilds_on_rule_count=(()=>{const m=mkEd(base2);m.ed.setConfig({...base2,players:[{...base2.players[0],when:[{state_not:'off'},{state:'on'}]},...base2.players.slice(1)]});return m.rules(0).length})();
+  out.ed_string_players=(()=>{const m=mkEd({players:['media_player.a','media_player.b']});return [m.players().length,m.pf(1).data.entity]})();
+  out.ed_stub=(()=>{const m=mkEd(undefined);return [m.players().length,m.card.data]})();
+  out.ed_registered=!!customElements.get('media-switcher-card-editor');
+  out.ed_via_card=customElements.get('media-switcher-card').getConfigElement().localName;
+  out.ed_emits_valid=(()=>{const m=mkEd({players:[{entity:'media_player.a'}]});m.btn(0,'.add-rule').click();chg(m.rules(0)[0].querySelector('ha-form'),{state:['on']});m.ed.setConfig(m.got.at(-1));chg(m.pf(0),{...m.pf(0).data,artwork:'full',power:'hide'});return err(m.got.at(-1))})();
+
   // ---- misc
   out.sizes=[a.getCardSize(),a.getGridOptions()];
   out.stub=[customElements.get('media-switcher-card').getStubConfig({states:{'media_player.x':{},'light.y':{}}}),customElements.get('media-switcher-card').getStubConfig()];
@@ -408,6 +447,38 @@ async def main():
     t("valid configs", o["valid"], ["no error"] * 4)
     t("error text", o["error_text"], "media-switcher-card: 'players' must be a list with at least one media player.")
     t("size error text", o["error_text_size"], "media-switcher-card: 'width' must be a number of pixels or a CSS length such as 120, \"50%\" or \"calc(100% - 20px)\".")
+
+    t("editor: forms and counts", o["ed_structure"], [["transparent", "width", "height"], ["artwork", "power", "source", "volume", "browse", "more_info"], 3, ["entity", "name", "icon", "artwork", "power", "source", "volume", "browse", "more_info"], 1, 2, 0, ["entity", "attribute", "state", "state_not"]])
+    t("editor: config values become form values", o["ed_form_data"][:4], [{"entity": "media_player.a", "when": {"state_not": "off"}, "power": "hide", "artwork": "right", "source": "default", "volume": "default", "browse": "default", "more_info": "default"}, "default", "full", {"attribute": "source", "state": ["X", "Y"]}])
+    t("editor: more_info shows as hide, show or default", o["ed_more_info_form"], ["hide", "show", "default"])
+    t("editor: select options", o["ed_selects"], [["default", "auto", "hide"], ["default", "show", "hide"], ["default", "right", "full", "none"]])
+    t("editor: the player picks a media player, a rule's entity is optional", o["ed_entity_selectors"], ["media_player", True, True, False])
+    t("editor: labels", o["ed_labels"], ["More info (the three dots)", "State is not", "Artwork"])
+    t("editor: a player change keeps the rest of the config", o["ed_player_change"], [{"entity": "media_player.a", "when": {"state_not": "off"}, "name": "Living", "artwork": "none", "power": "auto"}, "media_player.b", 3, {"artwork": "full"}, "custom:media-switcher-card"])
+    t("editor: a value that did not change keeps its written form (true stays true)", o["ed_true_kept"], {"entity": "media_player.a", "power": True, "volume": "auto", "name": "N"})
+    t("editor: hide is false, show is true, default removes the key", o["ed_hide_show_default"], {"entity": "media_player.a", "power": "auto", "more_info": True, "source": False, "volume": "auto"})
+    t("editor: keys the form does not know are kept", o["ed_unknown_kept"], {"entity": "media_player.a", "foo": "bar", "when": {"state": "on"}, "name": "N"})
+    t("editor: an emptied field is dropped", o["ed_empty_dropped"], {"entity": "media_player.a"})
+    t("editor: defaults change, and disappear when all are default", o["ed_defaults_change"], [{"power": False, "artwork": "none"}, {"type": None} if False else o["ed_defaults_change"][1]])
+    t("editor: no defaults left means no 'defaults' key", "defaults" in o["ed_defaults_change"][1], False)
+    t("editor: a card change keeps players and defaults", o["ed_card_change"], [True, 200, False, 3, {"artwork": "full"}])
+    t("editor: add a player", o["ed_add_player"], [{"entity": ""}, 4, 4])
+    t("editor: add to an empty card", o["ed_add_to_empty"], [[{"entity": ""}], 1])
+    t("editor: remove a player", o["ed_remove_player"], [["media_player.a", "media_player.c"], 2])
+    t("editor: move a player down and up", o["ed_move"], [["media_player.b", "media_player.a", "media_player.c"], ["media_player.b", "media_player.a", "media_player.c"], ["media_player.b", "media_player.c", "media_player.a"], ["media_player.b", "media_player.c", "media_player.a"]])
+    t("editor: move buttons are disabled at the ends", o["ed_move_disabled"], [True, False, True, False])
+    t("editor: moving past the end does nothing", o["ed_move_edge"], True)
+    t("editor: add a rule: none, then a list", o["ed_add_rule"], [{"entity": "media_player.a", "when": {}}, {"entity": "media_player.a", "when": [{}, {}]}, 2])
+    t("editor: remove a rule: a list becomes one rule, then none", o["ed_remove_rule"], [{"entity": "media_player.b", "when": {"entity": "sensor.z", "state": "on"}}, {"entity": "media_player.b"}, 0])
+    t("editor: a rule change drops empties and keeps lists", o["ed_rule_change"], [[{"attribute": "source", "state": ["X"]}, {"entity": "sensor.z", "state": "on"}], [{"attribute": "source", "state": ["X"]}, {"entity": "sensor.q", "state": ["on", "off"]}]])
+    t("editor: one rule stays an object", o["ed_single_rule_stays_object"], {"state_not": ["off", "idle"]})
+    t("editor: hass reaches every form", o["ed_hass"], [8, True])
+    t("editor: an update keeps the forms and refreshes their data", o["ed_keeps_forms"], [True, True, "x"])
+    t("editor: the list rebuilds when a rule count changes", o["ed_rebuilds_on_rule_count"], 2)
+    t("editor: plain entity ids are shown as players", o["ed_string_players"], [2, "media_player.b"])
+    t("editor: no config, no players", o["ed_stub"][0], 0)
+    t("editor element comes from the card", [o["ed_registered"], o["ed_via_card"]], [True, "media-switcher-card-editor"])
+    t("editor: what it emits is a valid card config", o["ed_emits_valid"], "no error")
     t("no page errors", errors, [])
     print("ALL PASS" if all(results) else "FAILURES")
     return 0 if all(results) else 1

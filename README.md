@@ -4,7 +4,7 @@ One media player card for a room that switches between several `media_player` en
 
 It hosts Home Assistant's own `media-control` card, so playback controls, the progress bar and the media browser (the browse and group buttons) stay native. It adds what the native card has no options for: power, a source picker and volume buttons drawn by this card, the artwork, and a different set of options for each player.
 
-The card is a normal `ha-card`, so your theme's card styling applies. It is configured in YAML (there is no visual editor yet).
+The card is a normal `ha-card`, so your theme's card styling applies. It has a visual editor for every option: card options, the defaults, and a list of players, each with its own options and rules, which you can reorder with Move up and Move down. YAML works too.
 
 ## Install
 
@@ -79,5 +79,4 @@ That means the card depends on a few names inside Home Assistant's media control
 
 ## Not built yet
 
-- A visual editor.
 - Tiles that follow the same rules (the `players` list is written to be shared with `entity-control-card`).
