@@ -262,7 +262,8 @@ class MediaSwitcherCard extends HTMLElement {
       if (!this._menuOpen) return;
       const path = e.composedPath ? e.composedPath() : [];
       const ui = this.shadowRoot.querySelector(".ui");
-      if (ui && !path.includes(ui)) this._closeMenu();
+      const menu = this.shadowRoot.querySelector(".menu");
+      if (ui && !path.includes(ui) && !path.includes(menu)) this._closeMenu();
     };
     this.shadowRoot.addEventListener("click", (e) => this._click(e));
     this.shadowRoot.addEventListener("keydown", (e) => {
@@ -358,7 +359,7 @@ class MediaSwitcherCard extends HTMLElement {
     const sized = c.height ? "100%" : "auto";
     this.shadowRoot.innerHTML = `
       <style>
-        :host{display:block;--msc-text:var(--primary-text-color);--msc-rgb:var(--rgb-primary-text-color,127,127,127)}
+        :host{display:block;position:relative;--msc-text:var(--primary-text-color);--msc-rgb:var(--rgb-primary-text-color,127,127,127)}
         ha-card{${chrome}transition:background-color .6s;display:block;position:relative;box-sizing:border-box;overflow:hidden;${c.width ? `width:${c.width};max-width:100%;` : ""}${c.height ? `height:${c.height};` : ""}--msc-bg:var(--ha-card-background, var(--card-background-color, #1c1c1c))}
         .art{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .6s}
         .art.on{opacity:1}
@@ -377,7 +378,7 @@ class MediaSwitcherCard extends HTMLElement {
         .ib:hover{background:rgba(var(--rgb-primary-text-color,127,127,127),.12)}
         .ib:focus-visible{outline:2px solid var(--primary-color)}
         .ib[disabled]{opacity:.4;pointer-events:none}
-        .menu{position:absolute;top:44px;right:0;min-width:180px;max-width:70vw;max-height:260px;overflow:auto;padding:6px 0;border-radius:12px;background:var(--media-switcher-card-menu-background, var(--primary-background-color, #111));color:var(--msc-text);box-shadow:0 4px 18px rgba(0,0,0,.45);z-index:5}
+        .menu{position:absolute;top:52px;right:8px;min-width:180px;max-width:70vw;max-height:260px;overflow:auto;padding:6px 0;border-radius:12px;background:var(--media-switcher-card-menu-background, var(--primary-background-color, #111));color:var(--msc-text);box-shadow:0 4px 18px rgba(0,0,0,.45);z-index:10}
         .mi{all:unset;box-sizing:border-box;display:block;width:100%;padding:10px 16px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
         .mi:hover{background:rgba(var(--msc-rgb),.12)}
         .mi.sel{color:var(--primary-color);font-weight:500}
@@ -390,13 +391,13 @@ class MediaSwitcherCard extends HTMLElement {
           <button class="ib src" data-act="source" aria-label="Source" aria-haspopup="true" hidden><ha-icon icon="mdi:chevron-down"></ha-icon></button>
           <button class="ib pwr" data-act="power" aria-label="Power" hidden><ha-icon icon="mdi:power"></ha-icon></button>
           <button class="ib more" data-act="more" aria-label="More info" hidden><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
-          <div class="menu" role="menu" hidden></div>
         </div>
         <div class="vol" hidden>
           <button class="ib" data-act="vol-down" aria-label="Volume down"><ha-icon icon="mdi:volume-minus"></ha-icon></button>
           <button class="ib" data-act="vol-up" aria-label="Volume up"><ha-icon icon="mdi:volume-plus"></ha-icon></button>
         </div>
-      </ha-card>`;
+      </ha-card>
+      <div class="menu" role="menu" hidden></div>`;
     this._card = this.shadowRoot.querySelector("ha-card");
     if (this._inner) this.shadowRoot.querySelector(".inner").appendChild(this._inner);
     this._observe();

@@ -253,6 +253,13 @@ EVALUATE = """async()=>{
   sxf.shadowRoot.querySelector('.more').click();await tick();
   out.sw_label_friendly=items(sxf);
 
+  // the menu is not clipped by a short card
+  const sxClip=mk({height:'100px',switcher:true,players:[{entity:'media_player.appletv',name:'A'},{entity:'media_player.spotify',name:'B'},{entity:'media_player.alexa',name:'C'}]});await tick();
+  sxClip.shadowRoot.querySelector('.more').click();await tick();
+  out.menu_unclipped=(()=>{const m=mn(sxClip);const c=sxClip.shadowRoot.querySelector('ha-card').getBoundingClientRect();const r=m.getBoundingClientRect();
+    m.querySelector('.mi').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,composed:true}));
+    return [m.parentNode===sxClip.shadowRoot,r.bottom>c.bottom+20,r.height>0,m.hidden]})();
+
   // ---- power
   const pw=(x)=>x.shadowRoot.querySelector('.pwr');
   const p1=mk({players:[{entity:'media_player.appletv'}]});await tick();
@@ -541,6 +548,7 @@ async def main():
     t("switcher: setConfig drops the manual pick", o["sw_reset"], "media_player.spotify")
     t("switcher: stays when a player hides more_info", o["sw_ignores_more_info"], False)
     t("switcher: the source menu and the player menu share one menu and swap", o["sw_kinds"], [["Plex", "TV"], ["media_player.appletv", "media_player.alexa"], False])
+    t("menus sit outside the card, so a short card does not cut them off; a press inside keeps them open", o["menu_unclipped"], [True, True, True, False])
     t("switcher: the button toggles its menu", o["sw_toggle"], True)
     t("no switcher: the dots stay", o["sw_off"], [False, "more", "mdi:dots-vertical"])
     t("switcher: label is name, then friendly name, then entity", [o["sw_label_order"], o["sw_label_friendly"]], [["Kitchen"], ["Spot"]])
