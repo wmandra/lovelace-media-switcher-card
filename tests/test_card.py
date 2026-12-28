@@ -161,10 +161,14 @@ EVALUATE = """async()=>{
   out.art_full_cover_off=(()=>{const x=mk({players:[{entity:'media_player.appletv',artwork:'full_cover'}]});return x.shadowRoot.querySelector('ha-card')})();await tick();
   out.art_full_cover_off=out.art_full_cover_off.classList.contains('fit');
   out.art_not_clickable=cs(ar.shadowRoot.querySelector('.art'),'pointerEvents');
-  out.art_scrim=(()=>{const c=getComputedStyle(img(ar),'::after');return [c.content,/gradient/.test(c.backgroundImage),/rgba\\(0, 0, 0, 0\\.(2|03)/.test(c.backgroundImage)]})();
+  out.art_scrim=(()=>{const c=getComputedStyle(img(ar),'::after');return [c.content,/gradient/.test(c.backgroundImage),/rgba\\(0, 0, 0, 0\\.35\\)/.test(c.backgroundImage)]})();
   out.art_scrim_all=[af,am].map(x=>/gradient/.test(getComputedStyle(img(x),'::after').backgroundImage));
   ar.style.setProperty('--media-switcher-card-scrim','rgb(1, 2, 3)');
   out.art_scrim_var=getComputedStyle(img(ar),'::after').backgroundColor;
+  const asx=mk({players:[{entity:'media_player.spotify',scrim:0.8}]});await tick();
+  out.art_scrim_option=/rgba\\(0, 0, 0, 0\\.8\\)/.test(getComputedStyle(img(asx),'::after').backgroundImage);
+  const asd=mk({defaults:{scrim:0.5},players:[{entity:'media_player.spotify'},{entity:'media_player.alexa',scrim:0}]});await tick();
+  out.art_scrim_defaults=asd.shadowRoot.querySelector('.art').style.getPropertyValue('--msc-scrim');
   // material colour and text
   const matCard=(pic)=>{const x=mk({players:[{entity:'media_player.spotify',artwork:'material'}]},base({'media_player.spotify':S('playing',{supported_features:FEAT.VOLUME_SET,entity_picture:pic})}));return x};
   const mr=matCard('/art/red.png');await tick(300);
@@ -174,6 +178,8 @@ EVALUATE = """async()=>{
   out.material_white=mc(mw);
   const mb=matCard('/art/missing.png');await tick(300);
   out.material_plain=mc(mb);
+  mw.style.setProperty('--primary-text-color','rgb(1, 2, 3)');
+  out.material_menu_text=[cs(mw.shadowRoot.querySelector('.menu'),'color'),mw.shadowRoot.querySelector('ha-card').style.getPropertyValue('--primary-text-color')];
   const mt=mk({transparent:true,players:[{entity:'media_player.spotify',artwork:'material'}]},base({'media_player.spotify':S('playing',{entity_picture:'/art/red.png'})}));await tick(300);
   out.material_transparent=[mt.shadowRoot.querySelector('ha-card').style.getPropertyValue('--primary-text-color'),cs(mt.shadowRoot.querySelector('ha-card'),'backgroundColor')];
   const mo=matCard('/art/red.png');await tick(300);
@@ -401,7 +407,7 @@ EVALUATE = """async()=>{
     err({players:[{entity:'media_player.x',when:{}}]}),err({players:[{entity:'media_player.x',when:{state:'on',entity:'bad'}}]}),
     err({players:[{entity:'media_player.x',when:'on'}]}),err({players:[{entity:'media_player.x',when:{state:'on',attribute:''}}]}),
     err({players:[{entity:'media_player.x',artwork:'right'}]}),err({players:[{entity:'media_player.x',power:'yes'}]}),
-    err({players:[{entity:'media_player.x',volume:1}]}),err({players:[{entity:'media_player.x',more_info:'no'}]}),
+    err({players:[{entity:'media_player.x',scrim:2}]}),err({players:[{entity:'media_player.x',scrim:'dark'}]}),err({players:[{entity:'media_player.x',volume:1}]}),err({players:[{entity:'media_player.x',more_info:'no'}]}),
     err({players:[{entity:'media_player.x'}],defaults:{artwork:'big'}}),err({players:[{entity:'media_player.x'}],width:-5}),
     err({players:[{entity:'media_player.x'}],height:'tall'}),err(null),err('x'),
   ];
@@ -479,6 +485,8 @@ async def main():
     t("full_cover: a set height wins, and nothing grows while the player is off", [o["art_full_cover_height_set"], o["art_full_cover_off"]], [[False, 200], False])
     t("every shown artwork gets the faint gradient", [o["art_scrim"][1], o["art_scrim"][2], o["art_scrim_all"]], [True, True, [True, True]])
     t("material: the card takes the artwork colour; light text on dark, plain card with no art colour yet", [o["material_red"][0], o["material_red"][1], o["material_red"][2]], ["rgb(200, 40, 40)", "#fff", "rgb(255, 255, 255)"])
+    t("source and player menus keep the theme text colour, not the material card colour", o["material_menu_text"], ["rgb(1, 2, 3)", "rgba(0,0,0,.87)"])
+    t("scrim option sets the gradient strength, defaults and per player", [o["art_scrim_option"], o["art_scrim_defaults"]], [True, "0.5"])
     t("material: dark text on a light artwork", [o["material_white"][0], o["material_white"][1]], ["rgb(245, 245, 245)", "rgba(0,0,0,.87)"])
     t("material: when the artwork cannot be read the theme stays", o["material_plain"][1], "")
     t("material: transparent keeps the theme and the text colours", o["material_transparent"], ["", "rgba(0, 0, 0, 0)"])
@@ -553,12 +561,12 @@ async def main():
     t("registered", o["registered"], True)
     t("without loadCardHelpers the native element is made directly", o["no_helpers_fallback"], [True, True])
     t("a player can be a plain entity id", o["string_player"], "media_player.alexa")
-    t("every bad config is rejected", [e == "no error" for e in o["errors"]], [False] * 18)
+    t("every bad config is rejected", [e == "no error" for e in o["errors"]], [False] * 20)
     t("valid configs", o["valid"], ["no error"] * 4)
     t("error text", o["error_text"], "media-switcher-card: 'players' must be a list with at least one media player.")
     t("size error text", o["error_text_size"], "media-switcher-card: 'width' must be a number of pixels or a CSS length such as 120, \"50%\" or \"calc(100% - 20px)\".")
 
-    t("editor: forms and counts", o["ed_structure"], [["transparent", "switcher", "width", "height"], ["artwork", "power", "source", "volume", "browse", "more_info"], 3, ["entity", "name", "icon", "artwork", "power", "source", "volume", "browse", "more_info"], 1, 2, 0, ["entity", "attribute", "state", "state_not"]])
+    t("editor: forms and counts", o["ed_structure"], [["transparent", "switcher", "width", "height"], ["artwork", "scrim", "power", "source", "volume", "browse", "more_info"], 3, ["entity", "name", "icon", "artwork", "scrim", "power", "source", "volume", "browse", "more_info"], 1, 2, 0, ["entity", "attribute", "state", "state_not"]])
     t("editor: config values become form values", o["ed_form_data"][:4], [{"entity": "media_player.a", "when": {"state_not": "off"}, "power": "hide", "artwork": "material", "source": "default", "volume": "default", "browse": "default", "more_info": "default"}, "default", "cover", {"attribute": "source", "state": ["X", "Y"]}])
     t("editor: more_info shows as hide, show or default", o["ed_more_info_form"], ["hide", "show", "default"])
     t("editor: select options", o["ed_selects"], [["default", "auto", "hide"], ["default", "show", "hide"], ["default", "none", "cover", "material", "full_cover"]])

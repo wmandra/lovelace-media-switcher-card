@@ -35,6 +35,7 @@
 //                              #   full_cover: the card grows to show the whole artwork
 //   power: auto                # auto/true: only when the player supports it, false: never
 //   source: auto               # the source picker (needs a source list)
+//   scrim: 0.35                # 0-1, how dark the gradient over the artwork is at its darkest
 //   volume: auto               # volume - and + buttons
 //   browse: auto               # false hides the native browse button
 //   more_info: true            # the three dots; false hides them
@@ -52,7 +53,7 @@ const FEATURE = { VOLUME_SET: 4, TURN_ON: 128, TURN_OFF: 256, VOLUME_STEP: 1024,
 const NO_ART = ["off", "unavailable", "unknown"];
 const ENTITY_ID = /^[a-z0-9_]+\.[a-z0-9_]+$/;
 const ARTWORK = ["none", "cover", "material", "full_cover"];
-const OPTION_KEYS = ["name", "icon", "artwork", "power", "source", "volume", "browse", "more_info"];
+const OPTION_KEYS = ["name", "icon", "artwork", "power", "source", "volume", "browse", "more_info", "scrim"];
 const CSS_LENGTH = /^-?(?:\d+\.?\d*|\.\d+)(?:px|rem|em|%|vh|vw|dvh|svh|lvh|vmin|vmax)$/;
 
 function cssSize(value, name) {
@@ -122,6 +123,10 @@ function normalizeOptions(o, where) {
     if (!ARTWORK.includes(o.artwork)) throw new Error(`media-switcher-card: ${where} 'artwork' must be none, cover, material or full_cover.`);
     out.artwork = o.artwork;
   }
+  if (o.scrim !== undefined && o.scrim !== null) {
+    if (typeof o.scrim !== "number" || !(o.scrim >= 0 && o.scrim <= 1)) throw new Error(`media-switcher-card: ${where} 'scrim' must be a number from 0 to 1.`);
+    out.scrim = o.scrim;
+  }
   for (const k of ["power", "source", "volume", "browse"]) {
     const v = tri(o[k], `${where} '${k}'`);
     if (v !== undefined) out[k] = v;
@@ -146,7 +151,7 @@ function normalize(config) {
       throw new Error(`media-switcher-card: ${where} needs a 'entity' that is a media_player.`);
     }
     const own = normalizeOptions(p, where);
-    const merged = { artwork: "cover", power: true, source: true, volume: true, browse: true, more_info: true, ...defaults, ...own };
+    const merged = { artwork: "cover", scrim: 0.35, power: true, source: true, volume: true, browse: true, more_info: true, ...defaults, ...own };
     return { entity: p.entity, ...merged, when: normalizeConditions(p.when, p.entity, where) };
   });
   return {
@@ -269,13 +274,13 @@ class MediaSwitcherCard extends HTMLElement {
     const sized = c.height ? "100%" : "auto";
     this.shadowRoot.innerHTML = `
       <style>
-        :host{display:block}
+        :host{display:block;--msc-text:var(--primary-text-color);--msc-rgb:var(--rgb-primary-text-color,127,127,127)}
         ha-card{${chrome}transition:background-color .6s;display:block;position:relative;box-sizing:border-box;overflow:hidden;${c.width ? `width:${c.width};max-width:100%;` : ""}${c.height ? `height:${c.height};` : ""}--msc-bg:var(--ha-card-background, var(--card-background-color, #1c1c1c))}
         .art{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .6s}
         .art.on{opacity:1}
         .art.none{display:none}
         .img{position:absolute;top:0;bottom:0;right:0;background-size:cover;background-position:center;background-repeat:no-repeat}
-        .img::after{content:"";position:absolute;inset:0;background:var(--media-switcher-card-scrim, linear-gradient(to right,rgba(0,0,0,.2),rgba(0,0,0,.03)))}
+        .img::after{content:"";position:absolute;inset:0;background:var(--media-switcher-card-scrim, linear-gradient(to right,rgba(0,0,0,var(--msc-scrim,.35)),rgba(0,0,0,calc(var(--msc-scrim,.35)*.15))))}
         .art.cover .img,.art.full_cover .img{left:0}
         .art.material .img{height:100%;aspect-ratio:1/1;max-width:70%;-webkit-mask-image:linear-gradient(to right,transparent,#000 70%);mask-image:linear-gradient(to right,transparent,#000 70%)}
         ha-card.fit{aspect-ratio:1/1}
@@ -288,9 +293,9 @@ class MediaSwitcherCard extends HTMLElement {
         .ib:hover{background:rgba(var(--rgb-primary-text-color,127,127,127),.12)}
         .ib:focus-visible{outline:2px solid var(--primary-color)}
         .ib[disabled]{opacity:.4;pointer-events:none}
-        .menu{position:absolute;top:44px;right:0;min-width:180px;max-width:70vw;max-height:260px;overflow:auto;padding:6px 0;border-radius:12px;background:var(--media-switcher-card-menu-background, var(--primary-background-color, #111));color:var(--primary-text-color);box-shadow:0 4px 18px rgba(0,0,0,.45);z-index:5}
+        .menu{position:absolute;top:44px;right:0;min-width:180px;max-width:70vw;max-height:260px;overflow:auto;padding:6px 0;border-radius:12px;background:var(--media-switcher-card-menu-background, var(--primary-background-color, #111));color:var(--msc-text);box-shadow:0 4px 18px rgba(0,0,0,.45);z-index:5}
         .mi{all:unset;box-sizing:border-box;display:block;width:100%;padding:10px 16px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-        .mi:hover{background:rgba(var(--rgb-primary-text-color,127,127,127),.12)}
+        .mi:hover{background:rgba(var(--msc-rgb),.12)}
         .mi.sel{color:var(--primary-color);font-weight:500}
         .vol{position:absolute;z-index:3;display:flex;align-items:center}
       </style>
@@ -419,6 +424,7 @@ class MediaSwitcherCard extends HTMLElement {
     const url = show ? (this._hass.hassUrl ? this._hass.hassUrl(pic) : pic) : "";
     q(".img").style.backgroundImage = show ? `url("${String(url).replace(/"/g, "%22")}")` : "";
     art.className = `art ${p.artwork}${show ? " on" : ""}`;
+    art.style.setProperty("--msc-scrim", String(p.scrim));
     this._card.classList.toggle("fit", show && p.artwork === "full_cover" && !this._config.height);
     this._material(show && p.artwork === "material" && !this._config.transparent ? url : "");
 
@@ -617,6 +623,7 @@ const sel = (name, options) => ({ name, selector: { select: { mode: "dropdown", 
 
 const OPTION_SCHEMA = [
   sel("artwork", ART_OPTIONS),
+  { name: "scrim", selector: { number: { min: 0, max: 1, step: 0.05, mode: "box" } } },
   { type: "grid", name: "", schema: [...TRI_FIELDS.map((k) => sel(k, SHOW_OPTIONS)), sel("more_info", MORE_OPTIONS)] },
 ];
 const CARD_SCHEMA = [
@@ -646,6 +653,7 @@ const RULE_SCHEMA = [
 const LABELS = {
   entity: "Entity",
   more_info: "More info (the three dots)",
+  scrim: "Artwork gradient (0 to 1)",
   switcher: "Player switcher (replaces the three dots)",
   state_not: "State is not",
   state: "State is",
