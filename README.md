@@ -68,7 +68,8 @@ players:
 
 How the rows fit:
 - With no `height`, the card grows to hold them.
-- With a `height`, a positive top margin is grown into first (the card gets taller and its margin shorter, so nothing below it moves). What the margin cannot cover is taken from the player, but never more than half of the card's height. Rows that still do not fit scroll vertically.
+- With a `height` and a positive top margin, the card grows up into the margin (it gets taller and its margin shorter, so nothing below it moves). The player keeps its full height and the rows get the margin's worth of room at the bottom; anything taller scrolls.
+- With a `height` and no top margin (or a negative one), the player shrinks to make room for the rows, up to half of the card's height; anything taller scrolls.
 - With `cover` or `full_cover` artwork, the rows get the picture's colours (the same ones `material` uses) as their background and text colours. With `material` the whole card already has them, and with `none` or `transparent: true` the rows are plain.
 - The rows grow in on every change, but not on the card's first update when the page loads.
 

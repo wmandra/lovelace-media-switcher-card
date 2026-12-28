@@ -331,7 +331,7 @@ EVALUATE = """async()=>{
   const lFix0=await zlay(zcfg({},{height:300}));
   const bw=lNone.card-lNone.inner;out.zones_fixed_no_margin=[lFix0.card,lFix0.inner===300-lFix0.rows-bw,lFix0.mt];
   const lFixM=await zlay(zcfg({},{height:300,margin:'20px 0 0'}));
-  out.zones_fixed_small_margin=[lFixM.card-300,lFixM.mt,lFixM.card-lFixM.rows-bw===lFixM.inner,lFixM.card+lFixM.mt];
+  out.zones_fixed_small_margin=[lFixM.card-300,lFixM.mt,lFixM.inner===300-bw,lFixM.card+lFixM.mt,lFixM.rows];
   const lFixBig=await zlay(zcfg({},{height:300,margin:'400px 0 0'}));
   out.zones_fixed_big_margin=[lFixBig.card-300===lFixBig.rows,lFixBig.mt===400-lFixBig.rows,lFixBig.inner===300-bw,lFixBig.card+lFixBig.mt];
   const lFixNeg=await zlay(zcfg({},{height:300,margin:'-10px 0 0'}));
@@ -349,9 +349,11 @@ EVALUATE = """async()=>{
    out.zones_cap_half=[cap.card,cap.zh,cap.scroll,cap.mt,cap.rows>cap.zh||cap.scroll];
    cap.w.scrollTop=30;out.zones_scrolls=[cap.w.scrollTop>0,cs(cap.w,'overflowY')];
    const capM=await lim(zcfg({},{height:200,margin:'10px 0 0'}));
-   out.zones_cap_margin=[capM.card,capM.zh,capM.scroll,capM.mt,capM.card+capM.mt];
-   const fitM=await lim(zcfg({},{height:300,margin:'20px 0 0'}));
-   out.zones_margin_helps_fit=[fitM.scroll,fitM.zh===lAuto.rows,fitM.card];
+   out.zones_cap_margin=[capM.card,capM.zh,capM.scroll,capM.mt,capM.card+capM.mt,capM.inner===200-bw];
+   const capS=await lim(zcfg({},{height:300,margin:'20px 0 0'}));
+   out.zones_margin_scrolls=[capS.card,capS.zh,capS.scroll,capS.mt,capS.inner===300-bw];
+   const fitM=await lim(zcfg({},{height:300,margin:'200px 0 0'}));
+   out.zones_margin_helps_fit=[fitM.scroll,fitM.zh===lAuto.rows,fitM.card,fitM.inner===300-bw];
    const rv=mk(zcfg(),zst());rv.style.setProperty('--media-switcher-card-zone-height','64px');await tick(150);
    out.zones_row_height=[Math.round(zrows(rv)[0].getBoundingClientRect().height),Math.round(zrows(mk(zcfg(),zst()))[0]?.getBoundingClientRect().height||0)];
    await tick(150);
@@ -782,8 +784,9 @@ async def main():
     t("zones: with room the rows show in full and do not scroll", [o["zones_nocap"][0], o["zones_nocap"][1], o["zones_nocap"][2], o["zones_nocap"][3]], [600, True, False, True])
     t("zones: with no margin the split is at most half the card, the card keeps its height, the rest scrolls", [o["zones_cap_half"][0], o["zones_cap_half"][1], o["zones_cap_half"][2], o["zones_cap_half"][3]], [300, 150, True, 0])
     t("zones: the rows can really scroll", o["zones_scrolls"], [True, "auto"])
-    t("zones: a margin adds to the room, and what still does not fit scrolls", o["zones_cap_margin"], [210, 110, True, 0, 210])
-    t("zones: when the margin and the split together fit the rows there is no scroll", o["zones_margin_helps_fit"][:2], [False, True])
+    t("zones: a small margin is all the room the rows get, so they scroll and the player is untouched", o["zones_margin_scrolls"], [320, 20, True, 0, True])
+    t("zones: with a top margin the rows get at most the margin, the player keeps its full height, and what does not fit scrolls", o["zones_cap_margin"], [210, 10, True, 0, 210, True])
+    t("zones: when the margin is big enough for the rows there is no scroll and the player keeps its height", o["zones_margin_helps_fit"], [False, True, 300 + o["zones_margin_helps_fit"][2] - 300, True])
     t("zones: the row height is 48px, or the theme variable", o["zones_row_height"], [64, 48])
     t("a player with no rule below the default is never picked automatically, but swipe and the menu reach it", [o["bottom_player"], o["bottom_player_menu"], o["bottom_player_never_auto"]], [[["media_player.alexa", "media_player.extra", "media_player.appletv", "media_player.appletv"]], [["TV", "media_player.spotify", "Default", "Spotify only"]], "media_player.spotify"])
     t("zones: they grow in when they start matching, and the card grows with them", o["zones_anim_in"], [False, False, True, True, True])
@@ -800,7 +803,7 @@ async def main():
     t("zones: each player has its own", o["zones_per_player"], [False, True])
     t("zones: with no height the card grows by the rows, the player keeps its size, the artwork stops above the rows", o["zones_grows"], [True, True, True, True])
     t("zones: with a height and no top margin the player gives up the room and the card keeps its height", o["zones_fixed_no_margin"], [300, True, 0])
-    t("zones: a small top margin is grown into, the player gives up the rest, nothing below moves", o["zones_fixed_small_margin"], [20, 0, True, 320])
+    t("zones: a small top margin is grown into, the player gives up the rest, nothing below moves", o["zones_fixed_small_margin"], [20, 0, True, 320, 20])
     t("zones: a big top margin takes all of the rows, the player keeps its size", o["zones_fixed_big_margin"], [True, True, True, 700])
     t("zones: a negative top margin is left alone", o["zones_fixed_negative_margin"], [300, -10])
     t("zones: the card and the margin go back when the rows go away", o["zones_margin_restored"], [300, 20, ""])

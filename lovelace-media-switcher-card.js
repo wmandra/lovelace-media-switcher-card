@@ -920,10 +920,11 @@ class MediaSwitcherCard extends HTMLElement {
     this._layoutZones();
   }
 
-  // The rows take their natural height at the bottom. Without a `height` the card just grows. With one,
-  // a positive top margin is grown into (the card gets taller and the margin shorter, so nothing below
-  // moves); whatever the margin cannot cover is taken from the player, but never more than half of the
-  // card's height. Rows that still do not fit scroll vertically.
+  // The rows take their natural height at the bottom. Without a `height` the card just grows. With one:
+  // - a positive top margin is grown into: the card gets taller and the margin shorter (nothing below
+  //   moves), the player keeps its height, and the rows get at most the margin's worth of room;
+  // - with no top margin the player shrinks to make room, up to half of the card's height.
+  // Rows that still do not fit scroll vertically.
   _layoutZones() {
     const card = this._card;
     const box = this.shadowRoot.querySelector(".zones");
@@ -950,7 +951,7 @@ class MediaSwitcherCard extends HTMLElement {
     const height = card.getBoundingClientRect().height - grown;
     this.style.removeProperty("margin-top");
     const margin = Math.max(0, parseFloat(getComputedStyle(this).marginTop) || 0);
-    const most = Math.min(natural, Math.round(margin + height / 2));
+    const most = Math.min(natural, Math.round(margin > 0 ? margin : height / 2));
     box.style.setProperty("--msc-zmax", `${most}px`);
     const rows = Math.min(most, Math.round(box.getBoundingClientRect().height));
     card.style.setProperty("--msc-zones", `${rows}px`);
