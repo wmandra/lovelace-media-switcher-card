@@ -364,7 +364,7 @@ class MediaSwitcherCard extends HTMLElement {
         .art.on{opacity:1}
         .art.none{display:none}
         .img{position:absolute;top:0;bottom:0;right:0;background-size:cover;background-position:center;background-repeat:no-repeat}
-        .art.cover .img::after,.art.full_cover .img::after{content:"";position:absolute;inset:0;opacity:var(--msc-scrim,.6);background:var(--media-switcher-card-scrim, linear-gradient(to top,var(--primary-background-color,#111),transparent 70%))}
+        .art.cover .img::after,.art.full_cover .img::after{content:"";position:absolute;inset:0;opacity:var(--msc-scrim,.6);background:var(--media-switcher-card-scrim, linear-gradient(to top,var(--primary-background-color,#111) 30%,transparent))}
         .art.cover .img,.art.full_cover .img{left:0}
         .art.material .img{height:100%;aspect-ratio:1/1;max-width:70%;-webkit-mask-image:linear-gradient(to right,transparent,#000 70%);mask-image:linear-gradient(to right,transparent,#000 70%)}
         ha-card.fit{aspect-ratio:1/1}
