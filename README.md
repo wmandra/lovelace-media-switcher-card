@@ -66,7 +66,9 @@ Each entry under `players` takes these, and so does `defaults` for every player 
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `switcher` | `false` | `true` replaces the three dots with a player menu. It lists every configured player (name, else friendly name, else entity id), marks the current one, and shows an `Automatic` item once you have picked one by hand. A pick holds until you choose `Automatic` or the card is reloaded. |
+| `switcher` | `false` | `true` replaces the three dots with a player menu. It lists every configured player (name, else friendly name, else entity id), marks the current one, and shows an `Automatic` item once you have picked one by hand. A pick holds until you choose `Automatic`, the card is reloaded, or a rule picks a different player than before (then the rules take over again). |
+| `swipe` | `false` | Swipe sideways on the card to go to the next or previous player (it wraps around). `true`, or a CSS media query such as `(pointer: coarse)` to swipe only where it matches (a phone or tablet, say). While swipe is active the `switcher` button is hidden; where it is not (the query does not match), the button is back. Drags that start on a button, a slider or the open menu are left alone, and vertical scrolling still works. A swipe is a manual pick, with the same rules as the menu. Needs two or more players. The visual editor has an on/off switch; write a media query in YAML. |
+| `dots` | `false` | One dot per player just below the card, the current one marked; tap a dot to pick that player. The dots are drawn outside the card, so its size does not change: leave room below it with `margin`. |
 | `transparent` | `false` | `true` removes the card background, shadow, border and backdrop filter. |
 | `margin` | none | A CSS margin on the whole card: pixels, or one to four lengths, negatives allowed. `0 -16px 0 0` makes the card bleed 16px to the right. |
 | `width` | | A number of pixels or a CSS length. Never wider than its container. |

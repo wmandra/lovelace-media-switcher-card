@@ -232,10 +232,87 @@ EVALUATE = """async()=>{
   out.sw_menu_survives=mn(sxMain).hidden;
   mn(sxMain).hidden=true;
   sxMain.shadowRoot.querySelector('.more').click();await tick();mn(sxMain).querySelector('[data-player="2"]').click();await tick();
-  upd(sxMain,{'media_player.appletv':S('playing',{})});await tick();
+  upd(sxMain,{'sensor.mode':S('tv')});await tick();
   out.sw_manual_holds=entOf(sxMain);
+  upd(sxMain,{'media_player.appletv':S('playing',{})});await tick();
+  out.sw_manual_cleared=entOf(sxMain);
+  upd(sxMain,{});await tick();
+  out.sw_manual_cleared_back=entOf(sxMain);
   sxMain.setConfig(sxCfg);sxMain.hass=hassOf(base());await tick();
   out.sw_reset=entOf(sxMain);
+  // ---- swipe and dots
+  const ptr=(el,type,x,y,o={})=>el.dispatchEvent(new PointerEvent(type,{bubbles:true,composed:true,cancelable:true,pointerId:1,pointerType:'touch',clientX:x,clientY:y,button:0,...o}));
+  const drag=(el,dx,dy=0,o={})=>{ptr(el,'pointerdown',200,100,o);ptr(el,'pointermove',200+dx/2,100+dy/2,o);ptr(el,'pointermove',200+dx,100+dy,o);ptr(el,'pointerup',200+dx,100+dy,o)};
+  const swPl=[{entity:'media_player.appletv',name:'A'},{entity:'media_player.spotify',name:'B'},{entity:'media_player.alexa',name:'C'}];
+  const swc=mk({swipe:true,players:swPl});await tick();
+  const grab=(x)=>inner(x).shadowRoot.querySelector('.player');
+  out.swipe_start=entOf(swc);
+  drag(grab(swc),-120);await tick();out.swipe_left_1=entOf(swc);
+  drag(grab(swc),-120);await tick();out.swipe_left_2=entOf(swc);
+  drag(grab(swc),-120);await tick();out.swipe_wraps_forward=entOf(swc);
+  drag(grab(swc),120);await tick();out.swipe_wraps_back=entOf(swc);
+  drag(grab(swc),120);await tick();out.swipe_right=entOf(swc);
+  const swHold=entOf(swc);
+  drag(grab(swc),-20);await tick();out.swipe_too_short=[entOf(swc),swHold];
+  drag(grab(swc),-120,-150);await tick();out.swipe_vertical=[entOf(swc),swHold];
+  drag(grab(swc),-120,100);await tick();out.swipe_diagonal=[entOf(swc),swHold];
+  drag(inner(swc).shadowRoot.querySelector('ha-icon-button'),-120);await tick();out.swipe_from_button=[entOf(swc),swHold];
+  drag(swc.shadowRoot.querySelector('.more'),-120);await tick();out.swipe_from_card_button=[entOf(swc),swHold];
+  drag(grab(swc),-120,0,{pointerType:'mouse',button:2});await tick();out.swipe_right_mouse_button=[entOf(swc),swHold];
+  drag(grab(swc),-120,0,{pointerType:'mouse'});await tick();out.swipe_mouse_drag=entOf(swc);
+  const swOff=mk({players:swPl});await tick();
+  drag(grab(swOff),-120);await tick();out.swipe_off_by_default=entOf(swOff);
+  const swOne=mk({swipe:true,dots:true,players:[{entity:'media_player.spotify'}]});await tick();
+  drag(grab(swOne),-120);await tick();out.swipe_single=[entOf(swOne),swOne.shadowRoot.querySelector('.dots').hidden];
+  out.swipe_touch_action=[cs(swc.shadowRoot.querySelector('ha-card'),'touchAction'),cs(swOff.shadowRoot.querySelector('ha-card'),'touchAction'),cs(swOne.shadowRoot.querySelector('ha-card'),'touchAction')];
+  const swk=mk({swipe:true,switcher:true,players:swPl});await tick();
+  drag(grab(swk),-120);await tick();
+  swk.shadowRoot.querySelector('.more').click();await tick();
+  out.swipe_swallows_click=mn(swk).hidden;
+  await tick(450);
+  swk.shadowRoot.querySelector('.more').click();await tick();
+  out.swipe_click_after=mn(swk).hidden;
+  swk.shadowRoot.querySelector('.more').click();await tick();
+  out.swipe_menu_open_ignored=(()=>{swk.shadowRoot.querySelector('.more').click();const before=entOf(swk);const m=mn(swk);const it=m.querySelector('.mi');ptr(it,'pointerdown',200,100);ptr(it,'pointermove',100,100);ptr(it,'pointerup',60,100);return [before,entOf(swk)]})();
+  const swAuto=mk({swipe:true,players:[{entity:'media_player.appletv',when:{state_not:'off'}},{entity:'media_player.spotify',when:{state:'playing'}},{entity:'media_player.alexa'}]});await tick();
+  drag(grab(swAuto),-120);await tick();out.swipe_manual=entOf(swAuto);
+  upd(swAuto,{'media_player.appletv':S('playing',{})});await tick();out.swipe_rule_takes_over=entOf(swAuto);
+  const dt=mk({dots:true,height:'200px',margin:'0 0 20px',players:swPl});await tick();
+  const dd=dt.shadowRoot.querySelector('.dots');const dc=dt.shadowRoot.querySelector('ha-card');
+  out.dots_markup=[dd.hidden,dd.children.length,[...dd.children].map(d=>d.classList.contains('on'))];
+  {const r=dc.getBoundingClientRect(),h=dt.getBoundingClientRect(),r2=dd.getBoundingClientRect();out.dots_below=[Math.round(r.height),Math.round(h.height),Math.round(r2.top-r.bottom),Math.round(r2.height)>0]}
+  dd.children[2].click();await tick();
+  out.dots_click=[entOf(dt),[...dd.children].map(d=>d.classList.contains('on')),Math.round(dc.getBoundingClientRect().height)];
+  const dOff=mk({players:swPl});await tick();
+  out.dots_off=[dOff.shadowRoot.querySelector('.dots').hidden];
+  // ---- conditional swipe and the switch button
+  const btn=(x)=>{const b=x.shadowRoot.querySelector('.more');return [b.hidden,b.dataset.act]};
+  const cOn=mk({swipe:'(min-width: 1px)',players:swPl});await tick();
+  drag(grab(cOn),-120);await tick();out.cswipe_on=entOf(cOn);
+  const cOff=mk({swipe:'(max-width: 1px)',players:swPl});await tick();
+  drag(grab(cOff),-120);await tick();out.cswipe_off=[entOf(cOff),cs(cOff.shadowRoot.querySelector('ha-card'),'touchAction')];
+  out.sw_btn_swipe_true=btn(mk({switcher:true,swipe:true,players:swPl}));
+  out.sw_btn_swipe_false=btn(mk({switcher:true,players:swPl}));
+  out.sw_btn_swipe_matches=btn(mk({switcher:true,swipe:'(min-width: 1px)',players:swPl}));
+  out.sw_btn_swipe_no_match=btn(mk({switcher:true,swipe:'(max-width: 1px)',players:swPl}));
+  out.sw_btn_single_player=btn(mk({switcher:true,swipe:true,players:[swPl[0]]}));
+  out.sw_btn_more_info_kept=btn(mk({swipe:true,players:swPl}));
+  {const real=window.matchMedia;let flag=false;let ls=[];
+   window.matchMedia=(q)=>q==='(test-query)'?{get matches(){return flag},addEventListener:(t,f)=>ls.push(f),removeEventListener:(t,f)=>{ls=ls.filter(x=>x!==f)}}:real.call(window,q);
+   const dy=mk({switcher:true,swipe:'(test-query)',players:swPl});await tick();
+   const a=btn(dy);dy.shadowRoot.querySelector('.more').click();await tick();const opened=!mn(dy).hidden;
+   flag=true;ls.forEach(f=>f());await tick();
+   const b=btn(dy);const closed=mn(dy).hidden;const ta=cs(dy.shadowRoot.querySelector('ha-card'),'touchAction');
+   drag(grab(dy),-120);await tick();const moved=entOf(dy);
+   flag=false;ls.forEach(f=>f());await tick();
+   const c=btn(dy);const ta2=cs(dy.shadowRoot.querySelector('ha-card'),'touchAction');
+   out.cswipe_live=[a,opened,b,closed,ta,moved,c,ta2];
+   out.cswipe_listeners=[ls.length];
+   dy.remove();out.cswipe_unwatched=[ls.length];
+   wrap.appendChild(dy);out.cswipe_rewatched=[ls.length];
+   dy.setConfig({players:swPl});out.cswipe_unwatched_on_config=[ls.length];
+   window.matchMedia=real}
+  out.swipe_bad=[err({swipe:3,players:swPl}),err({swipe:'',players:swPl}),err({swipe:'(pointer: coarse)',players:swPl})];
   const sx2=mk({switcher:true,players:[{entity:'media_player.appletv',more_info:false},{entity:'media_player.alexa'}]},base({'media_player.appletv':S('playing',{supported_features:FEAT.SELECT_SOURCE,source_list:['Plex','TV'],source:'Plex'})}));await tick();
   out.sw_ignores_more_info=sx2.shadowRoot.querySelector('.more').hidden;
   sx2.shadowRoot.querySelector('.src').click();await tick();
@@ -553,7 +630,35 @@ async def main():
     t("switcher: Automatic goes back to the rules", o["sw_auto"], "media_player.spotify")
     t("switcher: after Automatic the item is gone, and an open player menu survives state updates", [o["sw_auto_gone"][0], o["sw_menu_survives"]], ["TV", False])
     t("switcher: a manual pick holds while states change", o["sw_manual_holds"], "media_player.alexa")
+    t("switcher: a manual pick holds while an unrelated state changes", o["sw_manual_holds"], "media_player.alexa")
+    t("switcher: a manual pick is dropped when a rule picks a different player", o["sw_manual_cleared"], "media_player.appletv")
+    t("switcher: and the rules keep driving afterwards", o["sw_manual_cleared_back"], "media_player.spotify")
     t("switcher: setConfig drops the manual pick", o["sw_reset"], "media_player.spotify")
+    t("swipe: starts on the first player", o["swipe_start"], "media_player.appletv")
+    t("swipe: left goes to the next player", [o["swipe_left_1"], o["swipe_left_2"]], ["media_player.spotify", "media_player.alexa"])
+    t("swipe: wraps around in both directions", [o["swipe_wraps_forward"], o["swipe_wraps_back"], o["swipe_right"]], ["media_player.appletv", "media_player.alexa", "media_player.spotify"])
+    t("swipe: a short drag does nothing", o["swipe_too_short"], ["media_player.spotify", "media_player.spotify"])
+    t("swipe: a mostly vertical or diagonal drag does nothing", [o["swipe_vertical"], o["swipe_diagonal"]], [["media_player.spotify", "media_player.spotify"], ["media_player.spotify", "media_player.spotify"]])
+    t("swipe: a drag that starts on a button does nothing", [o["swipe_from_button"], o["swipe_from_card_button"]], [["media_player.spotify", "media_player.spotify"], ["media_player.spotify", "media_player.spotify"]])
+    t("swipe: only the main mouse button drags", o["swipe_right_mouse_button"], ["media_player.spotify", "media_player.spotify"])
+    t("swipe: a mouse drag works", o["swipe_mouse_drag"], "media_player.alexa")
+    t("swipe: off by default, and a single player has nothing to swipe to", [o["swipe_off_by_default"], o["swipe_single"]], ["media_player.appletv", ["media_player.spotify", True]])
+    t("swipe: only a swipe card claims horizontal touches", o["swipe_touch_action"], ["pan-y", "auto", "auto"])
+    t("swipe: the click that ends a swipe is swallowed, later clicks are not", [o["swipe_swallows_click"], o["swipe_click_after"]], [True, False])
+    t("swipe: a drag on the open menu does not change the player", o["swipe_menu_open_ignored"], ["media_player.spotify", "media_player.spotify"])
+    t("swipe: a swiped player gives way when a rule picks another one", [o["swipe_manual"], o["swipe_rule_takes_over"]], ["media_player.alexa", "media_player.appletv"])
+    t("swipe: a media query turns swipe on where it matches", o["cswipe_on"], "media_player.spotify")
+    t("swipe: and off where it does not", o["cswipe_off"], ["media_player.appletv", "auto"])
+    t("swipe: the switch button is hidden while swipe is active, whether swipe is true or a matching query", [o["sw_btn_swipe_true"], o["sw_btn_swipe_matches"]], [[True, "switch"], [True, "switch"]])
+    t("swipe: the switch button stays when swipe is off or the query does not match", [o["sw_btn_swipe_false"], o["sw_btn_swipe_no_match"]], [[False, "switch"], [False, "switch"]])
+    t("swipe: a single player has no swipe, so the button stays; the three dots are not swipe's to hide", [o["sw_btn_single_player"], o["sw_btn_more_info_kept"]], [[False, "switch"], [False, "more"]])
+    t("swipe: a query that starts or stops matching changes the button, the menu and the swiping live", o["cswipe_live"], [[False, "switch"], True, [True, "switch"], True, "pan-y", "media_player.spotify", [False, "switch"], "auto"])
+    t("swipe: the query is watched while the card is on the page, and dropped when it is not", [o["cswipe_listeners"], o["cswipe_unwatched"], o["cswipe_rewatched"], o["cswipe_unwatched_on_config"]], [[1], [0], [1], [0]])
+    t("swipe: only true, false or a media query", o["swipe_bad"], ["media-switcher-card: 'swipe' must be true, false or a CSS media query such as \"(pointer: coarse)\".", "media-switcher-card: 'swipe' must be true, false or a CSS media query such as \"(pointer: coarse)\".", "no error"])
+    t("dots: one per player, the current one marked", o["dots_markup"], [False, 3, [True, False, False]])
+    t("dots: they sit below the card and do not change its size", o["dots_below"], [200, 200, 0, True])
+    t("dots: tapping a dot picks that player and the card keeps its size", o["dots_click"], ["media_player.alexa", [False, False, True], 200])
+    t("dots: off by default", o["dots_off"], [True])
     t("switcher: stays when a player hides more_info", o["sw_ignores_more_info"], False)
     t("switcher: the source menu and the player menu share one menu and swap", o["sw_kinds"], [["Plex", "TV"], ["media_player.appletv", "media_player.alexa"], False])
     t("margin: pixels, shorthand, negatives", o["margin_values"], ["0px", "-16px", "0px", "8px", "4px/8px"])
@@ -619,7 +724,7 @@ async def main():
     t("error text", o["error_text"], "media-switcher-card: 'players' must be a list with at least one media player.")
     t("size error text", o["error_text_size"], "media-switcher-card: 'width' must be a number of pixels or a CSS length such as 120, \"50%\" or \"calc(100% - 20px)\".")
 
-    t("editor: forms and counts", o["ed_structure"], [["transparent", "switcher", "width", "height", "margin"], ["artwork", "scrim", "power", "source", "volume", "browse", "more_info"], 3, ["entity", "name", "icon", "artwork", "scrim", "power", "source", "volume", "browse", "more_info"], 1, 2, 0, ["entity", "attribute", "state", "state_not"]])
+    t("editor: forms and counts", o["ed_structure"], [["transparent", "switcher", "swipe", "dots", "width", "height", "margin"], ["artwork", "scrim", "power", "source", "volume", "browse", "more_info"], 3, ["entity", "name", "icon", "artwork", "scrim", "power", "source", "volume", "browse", "more_info"], 1, 2, 0, ["entity", "attribute", "state", "state_not"]])
     t("editor: config values become form values", o["ed_form_data"][:4], [{"entity": "media_player.a", "when": {"state_not": "off"}, "power": "hide", "artwork": "material", "source": "default", "volume": "default", "browse": "default", "more_info": "default"}, "default", "cover", {"attribute": "source", "state": ["X", "Y"]}])
     t("editor: more_info shows as hide, show or default", o["ed_more_info_form"], ["hide", "show", "default"])
     t("editor: select options", o["ed_selects"], [["default", "auto", "hide"], ["default", "show", "hide"], ["default", "none", "cover", "material", "full_cover"]])

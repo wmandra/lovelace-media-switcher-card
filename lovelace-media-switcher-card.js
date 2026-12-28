@@ -42,6 +42,10 @@
 // Card options:
 //   transparent: false         # true removes the card background
 //   switcher: false            # true replaces the three dots with a player menu
+//   swipe: false               # swipe sideways to change player (wraps around); true, or a CSS media query
+//                              # such as "(pointer: coarse)" to swipe only where it matches. While swipe is
+//                              # active the switch button is hidden
+//   dots: false                # one dot per player just below the card (the card's own size does not change)
 //   width / height             # px or a CSS length; a height clips, never scrolls
 //   margin                     # px or 1-4 lengths, negatives allowed: `0 -16px 0 0` bleeds 16px to the right
 //
@@ -162,6 +166,13 @@ function normalizeOptions(o, where) {
   return out;
 }
 
+function normalizeSwipe(v) {
+  if (v === undefined || v === null || v === false) return false;
+  if (v === true) return true;
+  if (typeof v === "string" && v.trim()) return v.trim();
+  throw new Error("media-switcher-card: 'swipe' must be true, false or a CSS media query such as \"(pointer: coarse)\".");
+}
+
 function normalize(config) {
   if (!config || typeof config !== "object") throw new Error("media-switcher-card: invalid configuration.");
   if (!Array.isArray(config.players) || !config.players.length) {
@@ -182,6 +193,8 @@ function normalize(config) {
     players,
     transparent: config.transparent === true,
     switcher: config.switcher === true,
+    swipe: normalizeSwipe(config.swipe),
+    dots: config.dots === true,
     width: cssSize(config.width, "width"),
     height: cssSize(config.height, "height"),
     margin: cssMargin(config.margin),
@@ -278,6 +291,7 @@ class MediaSwitcherCard extends HTMLElement {
     this.attachShadow({ mode: "open" });
     this._active = -2;
     this._manual = null;
+    this._auto = undefined;
     this._menuKind = "source";
     this._colors = new Map();
     this._inner = null;
@@ -290,7 +304,20 @@ class MediaSwitcherCard extends HTMLElement {
       const menu = this.shadowRoot.querySelector(".menu");
       if (ui && !path.includes(ui) && !path.includes(menu)) this._closeMenu();
     };
-    this.shadowRoot.addEventListener("click", (e) => this._click(e));
+    this.shadowRoot.addEventListener("click", (e) => {
+      if (this._swiped) {
+        this._swiped = false;
+        e.stopPropagation();
+        return;
+      }
+      this._click(e);
+    });
+    this.shadowRoot.addEventListener("pointerdown", (e) => this._swipeStart(e));
+    this.shadowRoot.addEventListener("pointermove", (e) => this._swipeMove(e));
+    this.shadowRoot.addEventListener("pointerup", (e) => this._swipeEnd(e));
+    this.shadowRoot.addEventListener("pointercancel", () => {
+      this._drag = null;
+    });
     this.shadowRoot.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && this._menuOpen) this._closeMenu();
     });
@@ -309,7 +336,9 @@ class MediaSwitcherCard extends HTMLElement {
     this._config = normalize(config);
     this._active = -2;
     this._manual = null;
+    this._auto = undefined;
     this._closeMenu();
+    this._watchSwipe();
     this._render();
     if (this._hass) this.hass = this._hass;
   }
@@ -317,7 +346,11 @@ class MediaSwitcherCard extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     if (!this._config) return;
-    const i = this._manual !== null && this._config.players[this._manual] ? this._manual : this._pick();
+    // A manual pick (menu, swipe or dot) holds until a rule picks a different player.
+    const auto = this._pick();
+    if (this._manual !== null && this._auto !== undefined && auto !== this._auto) this._manual = null;
+    this._auto = auto;
+    const i = this._manual !== null && this._config.players[this._manual] ? this._manual : auto;
     if (i !== this._active) {
       this._active = i;
       this._switch();
@@ -339,12 +372,14 @@ class MediaSwitcherCard extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this._unwatchSwipe();
     document.removeEventListener("pointerdown", this._onDocDown, true);
     if (this._ro) this._ro.disconnect();
     this._ro = null;
   }
 
   connectedCallback() {
+    this._watchSwipe();
     if (this._menuOpen) document.addEventListener("pointerdown", this._onDocDown, true);
     this._observe();
   }
@@ -408,6 +443,11 @@ class MediaSwitcherCard extends HTMLElement {
         .mi:hover{background:rgba(var(--msc-rgb),.12)}
         .mi.sel{color:var(--primary-color);font-weight:500}
         .vol{position:absolute;z-index:3;display:flex;align-items:center}
+        .dots{position:absolute;top:100%;left:0;right:0;height:14px;display:flex;justify-content:center;align-items:center;gap:2px}
+        .dots[hidden]{display:none}
+        .dot{all:unset;box-sizing:border-box;width:14px;height:14px;display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+        .dot::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--msc-text);opacity:.3;transition:opacity .2s}
+        .dot.on::after{opacity:.9}
       </style>
       <ha-card>
         <div class="art none"><div class="img"></div></div>
@@ -422,7 +462,8 @@ class MediaSwitcherCard extends HTMLElement {
           <button class="ib" data-act="vol-up" aria-label="Volume up"><ha-icon icon="mdi:volume-plus"></ha-icon></button>
         </div>
       </ha-card>
-      <div class="menu" role="menu" hidden></div>`;
+      <div class="menu" role="menu" hidden></div>
+      <div class="dots" hidden></div>`;
     this._card = this.shadowRoot.querySelector("ha-card");
     if (this._inner) this.shadowRoot.querySelector(".inner").appendChild(this._inner);
     this._observe();
@@ -538,6 +579,24 @@ class MediaSwitcherCard extends HTMLElement {
     this._card.classList.toggle("fit", show && p.artwork === "full_cover" && !this._config.height);
     this._material(show && p.artwork === "material" && !this._config.transparent ? url : "");
 
+    // dots, one per player, just below the card
+    const dots = q(".dots");
+    const showDots = this._config.dots && this._config.players.length > 1;
+    dots.hidden = !showDots;
+    if (showDots) {
+      const n = this._config.players.length;
+      if (dots.children.length !== n) {
+        dots.innerHTML = this._config.players
+          .map((pl, i) => {
+            const st = this._state(pl);
+            const label = pl.name || (st && st.attributes.friendly_name) || pl.entity;
+            return `<button class="dot" data-player="${i}" aria-label="${esc(label)}"></button>`;
+          })
+          .join("");
+      }
+      [...dots.children].forEach((d, i) => d.classList.toggle("on", i === this._active));
+    }
+
     // power, source, more-info
     const powerOk = p.power !== false && supports(st, FEATURE.TURN_ON | FEATURE.TURN_OFF);
     const pwr = q(".pwr");
@@ -547,7 +606,10 @@ class MediaSwitcherCard extends HTMLElement {
     q(".src").hidden = !(p.source !== false && supports(st, FEATURE.SELECT_SOURCE) && sources.length);
     const more = q(".more");
     const sw = this._config.switcher;
-    more.hidden = !sw && p.more_info === false;
+    const swiping = this._swipeOn();
+    more.hidden = sw ? swiping : p.more_info === false;
+    if (this._card) this._card.style.touchAction = swiping ? "pan-y" : "";
+    if (sw && swiping && this._menuOpen && this._menuKind === "player") this._closeMenu();
     more.dataset.act = sw ? "switch" : "more";
     more.setAttribute("aria-label", sw ? "Switch player" : "More info");
     more.setAttribute("aria-haspopup", sw ? "true" : "false");
@@ -676,6 +738,95 @@ class MediaSwitcherCard extends HTMLElement {
     if (m) m.hidden = true;
   }
 
+  // ------------------------------------------------------------------ swipe
+  _swipeOn() {
+    const sw = this._config && this._config.swipe;
+    if (!sw || this._config.players.length < 2) return false;
+    if (sw === true) return true;
+    try {
+      return !!(window.matchMedia && window.matchMedia(sw).matches);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  _watchSwipe() {
+    this._unwatchSwipe();
+    const sw = this._config && this._config.swipe;
+    if (typeof sw !== "string" || !window.matchMedia) return;
+    try {
+      this._mql = window.matchMedia(sw);
+      this._onMql = () => {
+        if (this._config) this._sync();
+      };
+      this._mql.addEventListener("change", this._onMql);
+    } catch (e) {
+      this._mql = null;
+    }
+  }
+
+  _unwatchSwipe() {
+    if (this._mql && this._onMql) this._mql.removeEventListener("change", this._onMql);
+    this._mql = null;
+  }
+
+  _step(dir) {
+    const n = this._config.players.length;
+    if (n < 2) return;
+    const from = this._active >= 0 ? this._active : dir > 0 ? -1 : n;
+    this._manual = (from + dir + n) % n;
+    this._closeMenu();
+    this.hass = this._hass;
+    if (this._card && this._card.animate && !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) {
+      this._card.animate(
+        [{ transform: `translateX(${dir > 0 ? 28 : -28}px)`, opacity: 0.35 }, { transform: "none", opacity: 1 }],
+        { duration: 220, easing: "ease-out" }
+      );
+    }
+  }
+
+  _swipeStart(e) {
+    this._drag = null;
+    if (!this._swipeOn()) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const path = e.composedPath ? e.composedPath() : [];
+    const menu = this.shadowRoot.querySelector(".menu");
+    // Sliders, buttons and the open menu keep their own touches.
+    for (const n of path) {
+      if (n === menu) return;
+      if (!n.tagName) continue;
+      const tag = n.tagName.toLowerCase();
+      if (tag === "button" || tag === "input" || tag === "a" || tag.includes("slider") || tag === "ha-icon-button") return;
+      if (n.getAttribute && n.getAttribute("role") === "slider") return;
+    }
+    this._drag = { id: e.pointerId, x: e.clientX, y: e.clientY, horizontal: false };
+  }
+
+  _swipeMove(e) {
+    const d = this._drag;
+    if (!d || d.id !== e.pointerId) return;
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    if (!d.horizontal) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) this._drag = null;
+      else if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.5) d.horizontal = true;
+    }
+  }
+
+  _swipeEnd(e) {
+    const d = this._drag;
+    this._drag = null;
+    if (!d || d.id !== e.pointerId || !d.horizontal) return;
+    const dx = e.clientX - d.x;
+    const min = Math.max(40, (this._card ? this._card.getBoundingClientRect().width : 0) * 0.12);
+    if (Math.abs(dx) < min) return;
+    this._swiped = true;
+    setTimeout(() => {
+      this._swiped = false;
+    }, 400);
+    this._step(dx < 0 ? 1 : -1);
+  }
+
   // ----------------------------------------------------------------- actions
   _click(e) {
     const item = e.target.closest("[data-source]");
@@ -740,6 +891,8 @@ const CARD_SCHEMA = [
     schema: [
       { name: "transparent", selector: { boolean: {} } },
       { name: "switcher", selector: { boolean: {} } },
+      { name: "swipe", selector: { boolean: {} } },
+      { name: "dots", selector: { boolean: {} } },
       { name: "width", selector: { text: {} } },
       { name: "height", selector: { text: {} } },
       { name: "margin", selector: { text: {} } },
@@ -763,6 +916,8 @@ const LABELS = {
   more_info: "More info (the three dots)",
   scrim: "Artwork gradient (0 to 1)",
   switcher: "Player switcher (replaces the three dots)",
+  swipe: "Swipe sideways to change player",
+  dots: "Dots below the card (one per player)",
   state_not: "State is not",
   state: "State is",
   attribute: "Attribute (instead of the state)",
