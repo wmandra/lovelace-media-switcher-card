@@ -163,6 +163,50 @@ function normalize(config) {
   };
 }
 
+// The artwork's representative colour, the way Material's palette tools pick
+// one: group the pixels into colours, score each by how many pixels it covers
+// and how saturated it is, and take the best. Near-black and near-white colours
+// only win when there is nothing else, and a plain average is never used.
+function pickColor(data) {
+  const buckets = new Map();
+  for (let i = 0; i < data.length; i += 4) {
+    const key = ((data[i] >> 5) << 6) | ((data[i + 1] >> 5) << 3) | (data[i + 2] >> 5);
+    const b = buckets.get(key) || [0, 0, 0, 0];
+    b[0] += 1;
+    b[1] += data[i];
+    b[2] += data[i + 1];
+    b[3] += data[i + 2];
+    buckets.set(key, b);
+  }
+  let best = null;
+  let fallback = null;
+  for (const [n, r, g, b] of buckets.values()) {
+    const rgb = [Math.round(r / n), Math.round(g / n), Math.round(b / n)];
+    if (!fallback || n > fallback.n) fallback = { n, rgb };
+    const max = Math.max(...rgb);
+    const min = Math.min(...rgb);
+    const lum = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
+    if (lum < 0.1 || lum > 0.93) continue;
+    const score = n * (0.2 + (max - min) / 255);
+    if (!best || score > best.score) best = { score, rgb };
+  }
+  const pick = best || fallback;
+  return pick ? pick.rgb : null;
+}
+
+function luminance(rgb) {
+  const [r, g, b] = rgb.map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a, b) {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
 class MediaSwitcherCard extends HTMLElement {
   constructor() {
     super();
@@ -456,8 +500,8 @@ class MediaSwitcherCard extends HTMLElement {
     if (done && done.then) done.then(() => requestAnimationFrame(() => this._placeVolume()));
   }
 
-  // `material`: the card takes the artwork's colour (taken from its left edge,
-  // which is where the artwork fades into the card) and the text follows.
+  // `material`: the card takes the artwork's colour (the colour
+  // `pickColor` chooses) and the text follows.
   _material(url) {
     const card = this._card;
     const clear = () => {
@@ -468,7 +512,7 @@ class MediaSwitcherCard extends HTMLElement {
     const apply = (rgb) => {
       if (this._materialUrl !== url) return;
       if (!rgb) return clear();
-      const light = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255 > 0.6;
+      const light = contrast(rgb, [0, 0, 0]) > contrast(rgb, [255, 255, 255]);
       card.style.setProperty("background-color", `rgb(${rgb.join(",")})`);
       card.style.setProperty("--primary-text-color", light ? "rgba(0,0,0,.87)" : "#fff");
       card.style.setProperty("--secondary-text-color", light ? "rgba(0,0,0,.6)" : "rgba(255,255,255,.7)");
@@ -481,13 +525,10 @@ class MediaSwitcherCard extends HTMLElement {
       let rgb = null;
       try {
         const c = document.createElement("canvas");
-        c.width = c.height = 24;
+        c.width = c.height = 32;
         const x = c.getContext("2d", { willReadFrequently: true });
-        x.drawImage(img, 0, 0, 24, 24);
-        const d = x.getImageData(0, 0, 3, 24).data;
-        const sum = [0, 0, 0];
-        for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k += 1) sum[k] += d[i + k];
-        rgb = sum.map((v) => Math.round(v / (d.length / 4)));
+        x.drawImage(img, 0, 0, 32, 32);
+        rgb = pickColor(x.getImageData(0, 0, 32, 32).data);
       } catch (e) {
         rgb = null;
       }

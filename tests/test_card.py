@@ -14,9 +14,10 @@ import struct
 import zlib
 
 
-def solid(r, g, b, n=8, right=None):
-    """An n x n PNG in one colour; with `right`, the right half has that colour."""
-    row = bytes([r, g, b]) * (n // 2) + bytes(right or (r, g, b)) * (n - n // 2)
+def solid(r, g, b, n=16, right=None, at=0.5):
+    """An n x n PNG in one colour; with `right`, the columns from `at` on have that colour."""
+    k = int(n * at)
+    row = bytes([r, g, b]) * k + bytes(right or (r, g, b)) * (n - k)
     raw = b"".join(b"\x00" + row for _ in range(n))
     def chunk(k, d):
         c = struct.pack(">I", len(d)) + k + d
@@ -176,6 +177,14 @@ EVALUATE = """async()=>{
   const mc=(x)=>{const c=x.shadowRoot.querySelector('ha-card');return [c.style.backgroundColor,c.style.getPropertyValue('--primary-text-color'),cs(x.shadowRoot.querySelector('.ib'),'color')]};
   out.material_red=mc(mr);
   out.material_white=mc(mw);
+  const me=matCard('/art/edge.png');await tick(300);
+  const mg=matCard('/art/grey.png');await tick(300);
+  out.material_edge=mc(me)[0];
+  out.material_grey=mc(mg)[0];
+  const mh=matCard('/art/whitish.png');await tick(300);
+  const mm=matCard('/art/mid.png');await tick(300);
+  out.material_whitish=mc(mh)[0];
+  out.material_mid=mc(mm);
   const mb=matCard('/art/missing.png');await tick(300);
   out.material_plain=mc(mb);
   mw.style.setProperty('--primary-text-color','rgb(1, 2, 3)');
@@ -445,6 +454,10 @@ async def main():
         png = bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360f8ffff3f0005fe02fea7d6a24e0000000049454e44ae426082")
         await page.route("http://ha.test/**", lambda r: r.fulfill(content_type="image/png", body=png, headers={"access-control-allow-origin": "*"}))
         await page.route("http://ha.test/art/missing.png", lambda r: r.fulfill(content_type="image/png", body=b"not an image", headers={"access-control-allow-origin": "*"}))
+        await page.route("http://ha.test/art/edge.png", lambda r: r.fulfill(content_type="image/png", body=solid(20, 60, 200, right=(200, 40, 40), at=0.25), headers={"access-control-allow-origin": "*"}))
+        await page.route("http://ha.test/art/grey.png", lambda r: r.fulfill(content_type="image/png", body=solid(120, 120, 120, right=(30, 90, 220), at=0.7), headers={"access-control-allow-origin": "*"}))
+        await page.route("http://ha.test/art/whitish.png", lambda r: r.fulfill(content_type="image/png", body=solid(250, 250, 250, right=(150, 130, 120), at=0.7), headers={"access-control-allow-origin": "*"}))
+        await page.route("http://ha.test/art/mid.png", lambda r: r.fulfill(content_type="image/png", body=solid(130, 130, 130), headers={"access-control-allow-origin": "*"}))
         await page.route("http://ha.test/art/red.png", lambda r: r.fulfill(content_type="image/png", body=solid(200, 40, 40, right=(245, 245, 245)), headers={"access-control-allow-origin": "*"}))
         await page.route("http://ha.test/art/white.png", lambda r: r.fulfill(content_type="image/png", body=solid(245, 245, 245), headers={"access-control-allow-origin": "*"}))
         await page.goto("http://card.test/")
@@ -487,6 +500,10 @@ async def main():
     t("material: the card takes the artwork colour; light text on dark, plain card with no art colour yet", [o["material_red"][0], o["material_red"][1], o["material_red"][2]], ["rgb(200, 40, 40)", "#fff", "rgb(255, 255, 255)"])
     t("source and player menus keep the theme text colour, not the material card colour", o["material_menu_text"], ["rgb(1, 2, 3)", "rgba(0,0,0,.87)"])
     t("scrim option sets the gradient strength, defaults and per player", [o["art_scrim_option"], o["art_scrim_defaults"]], [True, "0.5"])
+    t("material: the colour is the best-scoring one over the whole picture, not its left edge", o["material_edge"], "rgb(200, 40, 40)")
+    t("material: a small vivid colour beats a larger grey", o["material_grey"], "rgb(30, 90, 220)")
+    t("material: near-white is passed over for a real colour", o["material_whitish"], "rgb(150, 130, 120)")
+    t("material: text is chosen by contrast (a mid grey gets dark text)", o["material_mid"][:2], ["rgb(130, 130, 130)", "rgba(0,0,0,.87)"])
     t("material: dark text on a light artwork", [o["material_white"][0], o["material_white"][1]], ["rgb(245, 245, 245)", "rgba(0,0,0,.87)"])
     t("material: when the artwork cannot be read the theme stays", o["material_plain"][1], "")
     t("material: transparent keeps the theme and the text colours", o["material_transparent"], ["", "rgba(0, 0, 0, 0)"])
