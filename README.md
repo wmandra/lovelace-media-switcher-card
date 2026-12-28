@@ -68,6 +68,7 @@ Each entry under `players` takes these, and so does `defaults` for every player 
 | --- | --- | --- |
 | `switcher` | `false` | `true` replaces the three dots with a player menu. It lists every configured player (name, else friendly name, else entity id), marks the current one, and shows an `Automatic` item once you have picked one by hand. A pick holds until you choose `Automatic` or the card is reloaded. |
 | `transparent` | `false` | `true` removes the card background, shadow, border and backdrop filter. |
+| `margin` | none | A CSS margin on the whole card: pixels, or one to four lengths, negatives allowed. `0 -16px 0 0` makes the card bleed 16px to the right. |
 | `width` | | A number of pixels or a CSS length. Never wider than its container. |
 | `height` | | A number of pixels or a CSS length. The card clips and never scrolls. |
 

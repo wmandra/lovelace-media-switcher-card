@@ -253,6 +253,14 @@ EVALUATE = """async()=>{
   sxf.shadowRoot.querySelector('.more').click();await tick();
   out.sw_label_friendly=items(sxf);
 
+  // margin
+  const mgBox=document.createElement('div');mgBox.style.cssText='width:400px';wrap.appendChild(mgBox);
+  const mgMk=(m)=>{const x=document.createElement('media-switcher-card');mgBox.appendChild(x);x.setConfig({margin:m,players:[{entity:'media_player.spotify'}]});x.hass=hassOf(base());return x};
+  const mg0=mgMk(undefined);const mg1=mgMk('0 -16px 0 0');const mg2=mgMk(8);const mg3=mgMk('4 8');await tick();
+  out.margin_values=[cs(mg0,'marginRight'),cs(mg1,'marginRight'),cs(mg1,'marginTop'),cs(mg2,'marginLeft'),cs(mg3,'marginTop')+'/'+cs(mg3,'marginLeft')];
+  out.margin_bleed=[Math.round(mg1.getBoundingClientRect().width)-Math.round(mg0.getBoundingClientRect().width)];
+  mgBox.remove();
+
   // the menu is not clipped by a short card
   const sxClip=mk({height:'100px',switcher:true,players:[{entity:'media_player.appletv',name:'A'},{entity:'media_player.spotify',name:'B'},{entity:'media_player.alexa',name:'C'}]});await tick();
   sxClip.shadowRoot.querySelector('.more').click();await tick();
@@ -437,7 +445,7 @@ EVALUATE = """async()=>{
     err({players:[{entity:'media_player.x',when:{}}]}),err({players:[{entity:'media_player.x',when:{state:'on',entity:'bad'}}]}),
     err({players:[{entity:'media_player.x',when:'on'}]}),err({players:[{entity:'media_player.x',when:{state:'on',attribute:''}}]}),
     err({players:[{entity:'media_player.x',artwork:'right'}]}),err({players:[{entity:'media_player.x',power:'yes'}]}),
-    err({players:[{entity:'media_player.x',scrim:2}]}),err({players:[{entity:'media_player.x',scrim:'dark'}]}),err({players:[{entity:'media_player.x',volume:1}]}),err({players:[{entity:'media_player.x',more_info:'no'}]}),
+    err({players:[{entity:'media_player.x'}],margin:'1 2 3 4 5'}),err({players:[{entity:'media_player.x'}],margin:'wide'}),err({players:[{entity:'media_player.x',scrim:2}]}),err({players:[{entity:'media_player.x',scrim:'dark'}]}),err({players:[{entity:'media_player.x',volume:1}]}),err({players:[{entity:'media_player.x',more_info:'no'}]}),
     err({players:[{entity:'media_player.x'}],defaults:{artwork:'big'}}),err({players:[{entity:'media_player.x'}],width:-5}),
     err({players:[{entity:'media_player.x'}],height:'tall'}),err(null),err('x'),
   ];
@@ -548,6 +556,8 @@ async def main():
     t("switcher: setConfig drops the manual pick", o["sw_reset"], "media_player.spotify")
     t("switcher: stays when a player hides more_info", o["sw_ignores_more_info"], False)
     t("switcher: the source menu and the player menu share one menu and swap", o["sw_kinds"], [["Plex", "TV"], ["media_player.appletv", "media_player.alexa"], False])
+    t("margin: pixels, shorthand, negatives", o["margin_values"], ["0px", "-16px", "0px", "8px", "4px/8px"])
+    t("a negative right margin makes the card 16px wider (the bleed)", o["margin_bleed"], [16])
     t("menus sit outside the card, so a short card does not cut them off; a press inside keeps them open", o["menu_unclipped"], [True, True, True, False])
     t("switcher: the button toggles its menu", o["sw_toggle"], True)
     t("no switcher: the dots stay", o["sw_off"], [False, "more", "mdi:dots-vertical"])
@@ -604,12 +614,12 @@ async def main():
     t("registered", o["registered"], True)
     t("without loadCardHelpers the native element is made directly", o["no_helpers_fallback"], [True, True])
     t("a player can be a plain entity id", o["string_player"], "media_player.alexa")
-    t("every bad config is rejected", [e == "no error" for e in o["errors"]], [False] * 20)
+    t("every bad config is rejected", [e == "no error" for e in o["errors"]], [False] * 22)
     t("valid configs", o["valid"], ["no error"] * 4)
     t("error text", o["error_text"], "media-switcher-card: 'players' must be a list with at least one media player.")
     t("size error text", o["error_text_size"], "media-switcher-card: 'width' must be a number of pixels or a CSS length such as 120, \"50%\" or \"calc(100% - 20px)\".")
 
-    t("editor: forms and counts", o["ed_structure"], [["transparent", "switcher", "width", "height"], ["artwork", "scrim", "power", "source", "volume", "browse", "more_info"], 3, ["entity", "name", "icon", "artwork", "scrim", "power", "source", "volume", "browse", "more_info"], 1, 2, 0, ["entity", "attribute", "state", "state_not"]])
+    t("editor: forms and counts", o["ed_structure"], [["transparent", "switcher", "width", "height", "margin"], ["artwork", "scrim", "power", "source", "volume", "browse", "more_info"], 3, ["entity", "name", "icon", "artwork", "scrim", "power", "source", "volume", "browse", "more_info"], 1, 2, 0, ["entity", "attribute", "state", "state_not"]])
     t("editor: config values become form values", o["ed_form_data"][:4], [{"entity": "media_player.a", "when": {"state_not": "off"}, "power": "hide", "artwork": "material", "source": "default", "volume": "default", "browse": "default", "more_info": "default"}, "default", "cover", {"attribute": "source", "state": ["X", "Y"]}])
     t("editor: more_info shows as hide, show or default", o["ed_more_info_form"], ["hide", "show", "default"])
     t("editor: select options", o["ed_selects"], [["default", "auto", "hide"], ["default", "show", "hide"], ["default", "none", "cover", "material", "full_cover"]])

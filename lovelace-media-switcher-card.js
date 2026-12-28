@@ -43,6 +43,7 @@
 //   transparent: false         # true removes the card background
 //   switcher: false            # true replaces the three dots with a player menu
 //   width / height             # px or a CSS length; a height clips, never scrolls
+//   margin                     # px or 1-4 lengths, negatives allowed: `0 -16px 0 0` bleeds 16px to the right
 //
 // The visual editor covers every option above.
 //
@@ -74,6 +75,29 @@ function cssSize(value, name) {
   if (t === "auto") return t;
   if (/^(?:calc|var|min|max|clamp)\(.+\)$/.test(t)) return t;
   throw bad();
+}
+
+// A CSS margin: a number of pixels, or one to four lengths (negative allowed),
+// or a single calc()/var(). Written like `0 -16px 0 0`.
+function cssMargin(value) {
+  if (value === undefined || value === null || value === "") return null;
+  const bad = () => new Error("media-switcher-card: 'margin' must be a number of pixels or one to four lengths such as \"0 -16px 0 0\".");
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw bad();
+    return `${value}px`;
+  }
+  if (typeof value !== "string") throw bad();
+  const t = value.trim();
+  if (/^(?:calc|var|min|max|clamp)\(.+\)$/.test(t)) return t;
+  const parts = t.split(/\s+/);
+  if (parts.length > 4) throw bad();
+  return parts
+    .map((p) => {
+      if (/^-?(?:\d+\.?\d*|\.\d+)$/.test(p)) return `${Number(p)}${Number(p) === 0 ? "" : "px"}`;
+      if (/^-?(?:\d+\.?\d*|\.\d+)(?:px|rem|em|%|vh|vw|dvh|svh|lvh|vmin|vmax)$/.test(p)) return p;
+      throw bad();
+    })
+    .join(" ");
 }
 
 function esc(s) {
@@ -160,6 +184,7 @@ function normalize(config) {
     switcher: config.switcher === true,
     width: cssSize(config.width, "width"),
     height: cssSize(config.height, "height"),
+    margin: cssMargin(config.margin),
   };
 }
 
@@ -359,7 +384,7 @@ class MediaSwitcherCard extends HTMLElement {
     const sized = c.height ? "100%" : "auto";
     this.shadowRoot.innerHTML = `
       <style>
-        :host{display:block;position:relative;--msc-text:var(--primary-text-color);--msc-rgb:var(--rgb-primary-text-color,127,127,127)}
+        :host{display:block;position:relative;${c.margin ? `margin:${c.margin};` : ""}--msc-text:var(--primary-text-color);--msc-rgb:var(--rgb-primary-text-color,127,127,127)}
         ha-card{${chrome}transition:background-color .6s;display:block;position:relative;box-sizing:border-box;overflow:hidden;${c.width ? `width:${c.width};max-width:100%;` : ""}${c.height ? `height:${c.height};` : ""}--msc-bg:var(--ha-card-background, var(--card-background-color, #1c1c1c))}
         .art{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .6s}
         .art.on{opacity:1}
@@ -717,6 +742,7 @@ const CARD_SCHEMA = [
       { name: "switcher", selector: { boolean: {} } },
       { name: "width", selector: { text: {} } },
       { name: "height", selector: { text: {} } },
+      { name: "margin", selector: { text: {} } },
     ],
   },
 ];
