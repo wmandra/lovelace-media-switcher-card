@@ -24,7 +24,7 @@ class FakeMedia extends HTMLElement {
         .background{display:flex;position:absolute;inset:0}
         .player{position:relative;height:140px;padding:16px;box-sizing:border-box;color:red}
         .top-info{display:flex;justify-content:space-between}
-        .controls{display:flex;justify-content:space-between;margin-top:30px}.start,.end{display:flex}
+        .controls{display:flex;justify-content:space-between;margin-top:30px}.start,.end{display:flex}.start{flex:1}.end{width:48px}
         ha-icon-button{display:inline-block;width:40px;height:40px;color:red}
       </style>
       <ha-card><div class="background"></div><div class="player">
@@ -214,7 +214,10 @@ EVALUATE = """async()=>{
     const start=inner(vs).shadowRoot.querySelector('.controls .start').getBoundingClientRect();
     const card=vs.shadowRoot.querySelector('ha-card').getBoundingClientRect();
     const v=vol().getBoundingClientRect();
-    return [v.left>=start.right-1, Math.abs((v.top+v.height/2)-(start.top+start.height/2))<=2, v.left<=start.right+20];
+    const kids=[...inner(vs).shadowRoot.querySelectorAll('.controls .start > *')].filter(e=>e.getClientRects().length);
+    const last=kids[kids.length-1].getBoundingClientRect();
+    const end=inner(vs).shadowRoot.querySelector('.controls .end').getBoundingClientRect();
+    return [v.left>=last.right-1, Math.abs((v.top+v.height/2)-(start.top+start.height/2))<=2, v.left<=last.right+8, v.right<=end.left+1, kids.length];
   })();
   const fb=mk({players:[{entity:'media_player.appletv'}]},base(on));await tick(80);
   inner(fb).shadowRoot.querySelector('.controls .start').remove();
@@ -420,7 +423,7 @@ async def main():
     t("volume: hidden while the player is off", o["vol_off"], True)
     t("volume: false hides it", o["vol_false"], True)
     t("volume: hidden when the player cannot", o["vol_unsupported"], True)
-    t("volume: sits right after the native transport row, on its line", o["vol_position"], [True, True, True])
+    t("volume: sits right after the last visible transport button, on its line, clear of the browse button (the native row stretches across the card)", o["vol_position"], [True, True, True, True, 2])
     t("volume: falls back to the bottom without the native row", o["vol_bottom_fallback"], ["12px", "12px"])
 
     t("more-info: shown, fires hass-more-info", [o["more_shown"], o["more_event"]], [False, {"entityId": "media_player.alexa"}])

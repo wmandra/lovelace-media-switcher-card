@@ -431,8 +431,10 @@ class MediaSwitcherCard extends HTMLElement {
     if (done && done.then) done.then(() => requestAnimationFrame(() => this._placeVolume()));
   }
 
-  // The volume buttons sit on the row of the native transport controls, just
-  // after them. When the native row is not found they fall back to the bottom.
+  // The volume buttons sit on the row of the native transport controls, right
+  // after the last visible one. (The native `.start` box stretches across the
+  // row, so its own edge cannot be used.) When the native row is not found they
+  // fall back to the bottom.
   _placeVolume() {
     const vol = this.shadowRoot.querySelector(".vol");
     if (!vol || vol.hidden || !this._card) return;
@@ -440,10 +442,12 @@ class MediaSwitcherCard extends HTMLElement {
     const start = root && root.querySelector(".controls .start");
     const card = this._card.getBoundingClientRect();
     if (start) {
-      const r = start.getBoundingClientRect();
-      vol.style.left = `${Math.round(r.right - card.left + 4)}px`;
+      const shown = [...start.children].filter((el) => el.getClientRects().length);
+      const ref = shown.length ? shown[shown.length - 1].getBoundingClientRect() : start.getBoundingClientRect();
+      const row = start.getBoundingClientRect();
+      vol.style.left = `${Math.round((shown.length ? ref.right : ref.left) - card.left + 4)}px`;
       vol.style.right = "auto";
-      vol.style.top = `${Math.round(r.top - card.top + r.height / 2)}px`;
+      vol.style.top = `${Math.round(row.top - card.top + row.height / 2)}px`;
       vol.style.bottom = "auto";
       vol.style.transform = "translateY(-50%)";
     } else {
