@@ -69,7 +69,7 @@ Each entry under `players` takes these, and so does `defaults` for every player 
 | `width` | | A number of pixels or a CSS length. Never wider than its container. |
 | `height` | | A number of pixels or a CSS length. The card clips and never scrolls. |
 
-Theme variable: `--media-switcher-card-scrim` is the overlay behind the text for `artwork: full` (default: the card background, fading from 88% to 50%).
+Theme variable: `--media-switcher-card-scrim` is the overlay behind the text for `artwork: full` (default: the card background, fading from 88% to 50%). `--media-switcher-card-menu-background` is the background of the source menu (default: `--primary-background-color`, so it stays solid when your card background is translucent).
 
 ## How it works, and what to expect
 

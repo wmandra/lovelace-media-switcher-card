@@ -277,7 +277,7 @@ class MediaSwitcherCard extends HTMLElement {
         .ib:hover{background:rgba(var(--rgb-primary-text-color,127,127,127),.12)}
         .ib:focus-visible{outline:2px solid var(--primary-color)}
         .ib[disabled]{opacity:.4;pointer-events:none}
-        .menu{position:absolute;top:44px;right:0;min-width:180px;max-width:70vw;max-height:260px;overflow:auto;padding:6px 0;border-radius:12px;background:var(--msc-bg);color:var(--primary-text-color);box-shadow:0 4px 18px rgba(0,0,0,.45);z-index:5}
+        .menu{position:absolute;top:44px;right:0;min-width:180px;max-width:70vw;max-height:260px;overflow:auto;padding:6px 0;border-radius:12px;background:var(--media-switcher-card-menu-background, var(--primary-background-color, #111));color:var(--primary-text-color);box-shadow:0 4px 18px rgba(0,0,0,.45);z-index:5}
         .mi{all:unset;box-sizing:border-box;display:block;width:100%;padding:10px 16px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
         .mi:hover{background:rgba(var(--rgb-primary-text-color,127,127,127),.12)}
         .mi.sel{color:var(--primary-color);font-weight:500}
