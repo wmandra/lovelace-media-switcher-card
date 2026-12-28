@@ -35,7 +35,7 @@
 //                              #   full_cover: the card grows to show the whole artwork
 //   power: auto                # auto/true: only when the player supports it, false: never
 //   source: auto               # the source picker (needs a source list)
-//   scrim: 0.35                # 0-1, how dark the gradient over the artwork is at its darkest
+//   scrim: 0.6                 # 0-1, how dark the gradient at the bottom of cover/full_cover artwork is
 //   volume: auto               # volume - and + buttons
 //   browse: auto               # false hides the native browse button
 //   more_info: true            # the three dots; false hides them
@@ -46,7 +46,7 @@
 //
 // The visual editor covers every option above.
 //
-// Theme variable: --media-switcher-card-scrim (the faint overlay on the artwork).
+// Theme variable: --media-switcher-card-scrim (the gradient over cover and full_cover artwork).
 // The card itself is a normal ha-card, so the theme's card styling applies.
 
 const FEATURE = { VOLUME_SET: 4, TURN_ON: 128, TURN_OFF: 256, VOLUME_STEP: 1024, SELECT_SOURCE: 2048 };
@@ -151,7 +151,7 @@ function normalize(config) {
       throw new Error(`media-switcher-card: ${where} needs a 'entity' that is a media_player.`);
     }
     const own = normalizeOptions(p, where);
-    const merged = { artwork: "material", scrim: 0.35, power: true, source: true, volume: true, browse: true, more_info: true, ...defaults, ...own };
+    const merged = { artwork: "material", scrim: 0.6, power: true, source: true, volume: true, browse: true, more_info: true, ...defaults, ...own };
     return { entity: p.entity, ...merged, when: normalizeConditions(p.when, p.entity, where) };
   });
   return {
@@ -364,7 +364,7 @@ class MediaSwitcherCard extends HTMLElement {
         .art.on{opacity:1}
         .art.none{display:none}
         .img{position:absolute;top:0;bottom:0;right:0;background-size:cover;background-position:center;background-repeat:no-repeat}
-        .img::after{content:"";position:absolute;inset:0;background:var(--media-switcher-card-scrim, linear-gradient(to right,rgba(0,0,0,var(--msc-scrim,.35)),rgba(0,0,0,calc(var(--msc-scrim,.35)*.15))))}
+        .art.cover .img::after,.art.full_cover .img::after{content:"";position:absolute;inset:0;opacity:var(--msc-scrim,.6);background:var(--media-switcher-card-scrim, linear-gradient(to top,var(--primary-background-color,#111),transparent 70%))}
         .art.cover .img,.art.full_cover .img{left:0}
         .art.material .img{height:100%;aspect-ratio:1/1;max-width:70%;-webkit-mask-image:linear-gradient(to right,transparent,#000 70%);mask-image:linear-gradient(to right,transparent,#000 70%)}
         ha-card.fit{aspect-ratio:1/1}

@@ -53,8 +53,8 @@ Each entry under `players` takes these, and so does `defaults` for every player 
 | `entity` | required | A `media_player` entity (a plain entity id also works as the whole entry). |
 | `when` | none | Rules, see above. No `when` means the player always matches. |
 | `name` | the entity name | The title in the header. |
-| `artwork` | `material` | `none`; `cover` (the picture fills the card at its normal height); `material` (the picture at the right, fading into a card that takes the picture's colour, with the text colour following, the same way Home Assistant's own media card does); `full_cover` (the card grows to show the whole square picture; a `height` on the card wins). Every picture gets a gradient on top, see `scrim`. |
-| `scrim` | `0.35` | How dark the gradient over the picture is at its darkest (left edge), from `0` (none) to `1`. It fades to 15% of that at the right. |
+| `artwork` | `material` | `none`; `cover` (the picture fills the card at its normal height); `material` (the picture at the right, fading into a card that takes the picture's colour, with the text colour following, the same way Home Assistant's own media card does); `full_cover` (the card grows to show the whole square picture; a `height` on the card wins). `cover` and `full_cover` get a gradient at the bottom, see `scrim`. |
+| `scrim` | `0.6` | The gradient over `cover` and `full_cover` pictures: clear at the top, fading to your theme's background colour at the bottom, where the title and controls sit. `scrim` is how strong it is at the bottom, from `0` (none) to `1`. `material` has no gradient. |
 | `power` | `auto` | The power button at the top right. `auto` or `true` show it when the player supports it, `false` never. |
 | `source` | `auto` | The source picker (the chevron at the top right). Needs a source list. |
 | `volume` | `auto` | Volume − and + buttons next to the playback controls, shown while the player is on. Uses `volume_up` and `volume_down` when the player supports them, otherwise moves `volume_set` by 5%. |
@@ -71,7 +71,7 @@ Each entry under `players` takes these, and so does `defaults` for every player 
 | `width` | | A number of pixels or a CSS length. Never wider than its container. |
 | `height` | | A number of pixels or a CSS length. The card clips and never scrolls. |
 
-Theme variable: `--media-switcher-card-scrim` is the gradient over the picture (replaces the `scrim` option's black gradient). `--media-switcher-card-menu-background` is the background of the source menu (default: `--primary-background-color`, so it stays solid when your card background is translucent).
+Theme variable: `--media-switcher-card-scrim` is the gradient over `cover` and `full_cover` pictures (replaces the `scrim` option's gradient). `--media-switcher-card-menu-background` is the background of the source menu (default: `--primary-background-color`, so it stays solid when your card background is translucent).
 
 ## How it works, and what to expect
 

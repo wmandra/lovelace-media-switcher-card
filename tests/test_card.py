@@ -173,12 +173,12 @@ EVALUATE = """async()=>{
   out.art_full_cover_off=(()=>{const x=mk({players:[{entity:'media_player.appletv',artwork:'full_cover'}]});return x.shadowRoot.querySelector('ha-card')})();await tick();
   out.art_full_cover_off=out.art_full_cover_off.classList.contains('fit');
   out.art_not_clickable=cs(ar.shadowRoot.querySelector('.art'),'pointerEvents');
-  out.art_scrim=(()=>{const c=getComputedStyle(img(ar),'::after');return [c.content,/gradient/.test(c.backgroundImage),/rgba\\(0, 0, 0, 0\\.35\\)/.test(c.backgroundImage)]})();
-  out.art_scrim_all=[af,am].map(x=>/gradient/.test(getComputedStyle(img(x),'::after').backgroundImage));
+  out.art_scrim=(()=>{const c=getComputedStyle(img(ar),'::after');return [c.content,/gradient/.test(c.backgroundImage),c.opacity,/to top/.test(c.backgroundImage)]})();
+  out.art_scrim_all=[af,am].map(x=>getComputedStyle(img(x),'::after').content);
   ar.style.setProperty('--media-switcher-card-scrim','rgb(1, 2, 3)');
   out.art_scrim_var=getComputedStyle(img(ar),'::after').backgroundColor;
-  const asx=mk({players:[{entity:'media_player.spotify',scrim:0.8}]});await tick();
-  out.art_scrim_option=/rgba\\(0, 0, 0, 0\\.8\\)/.test(getComputedStyle(img(asx),'::after').backgroundImage);
+  const asx=mk({players:[{entity:'media_player.spotify',artwork:'cover',scrim:0.8}]});await tick();
+  out.art_scrim_option=getComputedStyle(img(asx),'::after').opacity;
   const asd=mk({defaults:{scrim:0.5},players:[{entity:'media_player.spotify'},{entity:'media_player.alexa',scrim:0}]});await tick();
   out.art_scrim_defaults=asd.shadowRoot.querySelector('.art').style.getPropertyValue('--msc-scrim');
   // material colour and text
@@ -511,10 +511,10 @@ async def main():
     t("material: artwork at the right, square, fading into the card", [o["art_material"], o["art_material_mask"], o["art_material_square"]], ["art material on", True, True])
     t("full_cover: the card is as tall as it is wide and the art fills it", [o["art_full"], o["art_full_cover"]], ["art full_cover on", [True, True, True, True]])
     t("full_cover: a set height wins, and nothing grows while the player is off", [o["art_full_cover_height_set"], o["art_full_cover_off"]], [[False, 200], False])
-    t("every shown artwork gets the faint gradient", [o["art_scrim"][1], o["art_scrim"][2], o["art_scrim_all"]], [True, True, [True, True]])
+    t("cover and full_cover get a bottom-up gradient at the scrim strength; material gets none", [o["art_scrim"][1], o["art_scrim"][2], o["art_scrim"][3], o["art_scrim_all"]], [True, "0.6", True, ["\"\"", "none"]])
     t("material: background is the most common colour, text the next one with enough contrast (as the native card)", o["material_red"], ["rgb(200, 40, 40)", "rgb(245, 245, 245)", "rgb(245, 245, 245)"])
     t("source and player menus keep the theme text colour, not the material card colour", o["material_menu_text"], ["rgb(1, 2, 3)", "rgb(0, 0, 0)"])
-    t("scrim option sets the gradient strength, defaults and per player", [o["art_scrim_option"], o["art_scrim_defaults"]], [True, "0.5"])
+    t("scrim option sets the gradient strength, defaults and per player", [o["art_scrim_option"], o["art_scrim_defaults"]], ["0.8", "0.5"])
     t("material: the colour is the best-scoring one over the whole picture, not its left edge", o["material_edge"], "rgb(200, 40, 40)")
     t("material: the most common colour wins, even a dull one next to a small vivid one", o["material_grey"], "rgb(120, 120, 120)")
     t("material: a mostly near-white picture gets a light card", o["material_whitish"], "rgb(250, 250, 250)")
