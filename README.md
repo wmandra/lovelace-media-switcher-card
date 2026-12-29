@@ -62,9 +62,13 @@ players:
       mute: true        # the mute button (only where the speaker supports it)
       power: true       # the power button (only where it supports turn on/off)
       duration: 300     # milliseconds for the grow-in and fold-away
+      name:             # what each row is called (default: the speaker's friendly name)
+        - type: area
 ```
 
-`entities` and `filter.include` take media player ids, and `filter` adds every matching media player (sorted by name, nothing listed twice). A row has the speaker's name and state, a mute button, a volume slider and a power button; a speaker that cannot set its volume shows no slider. The slider sets the volume when you let go.
+`entities` and `filter.include` take media player ids, and `filter` adds every matching media player (sorted by name, nothing listed twice). `name` is composable, like Home Assistant's own names: a part or a list of parts, joined with spaces. A part is `{type: entity}` (the entity's own name, without the device name in front), `{type: device}`, `{type: area}`, `{type: floor}` or `{type: text, text: "…"}`. For example `[{type: area}]` shows "Kitchen" for each speaker, and `[{type: area}, {type: entity}]` shows "Kitchen Echo". Parts that are empty are skipped, and a row whose name comes out empty falls back to the friendly name. The rows are sorted by the name they show.
+
+A row has the speaker's name and state, a mute button, a volume slider and a power button; a speaker that cannot set its volume shows no slider. The slider sets the volume when you let go.
 
 How the rows fit:
 - With no `height`, the card grows to hold them.

@@ -182,6 +182,43 @@ function entityGlobs(v, where) {
   });
 }
 
+const NAME_TYPES = ["entity", "device", "area", "floor", "text"];
+
+// Composable names, like Home Assistant's own: a type or a list of types joined by spaces.
+function normalizeNameParts(v, where) {
+  if (v === undefined || v === null) return null;
+  const parts = list(v);
+  const bad = `media-switcher-card: ${where} zones 'name' must be a list of parts like {type: area}, with type entity, device, area, floor or text (text needs a 'text').`;
+  if (!parts.length) throw new Error(bad);
+  return parts.map((p) => {
+    if (!p || typeof p !== "object" || !NAME_TYPES.includes(p.type)) throw new Error(bad);
+    if (p.type === "text" && typeof p.text !== "string") throw new Error(bad);
+    return p.type === "text" ? { type: "text", text: p.text } : { type: p.type };
+  });
+}
+
+function composeName(hass, id, parts) {
+  const st = hass.states[id];
+  const friendly = (st && st.attributes.friendly_name) || id;
+  if (!parts) return friendly;
+  const reg = (hass.entities || {})[id] || {};
+  const dev = (hass.devices || {})[reg.device_id] || {};
+  const devName = dev.name_by_user || dev.name || "";
+  const area = (hass.areas || {})[reg.area_id || dev.area_id] || {};
+  const floor = (hass.floors || {})[area.floor_id] || {};
+  const out = parts.map((p) => {
+    if (p.type === "text") return p.text;
+    if (p.type === "device") return devName;
+    if (p.type === "area") return area.name || "";
+    if (p.type === "floor") return floor.name || "";
+    // entity: its own name, without the device name in front
+    if (reg.name) return reg.name;
+    if (devName && friendly === devName) return "";
+    return devName && friendly.startsWith(devName + " ") ? friendly.slice(devName.length + 1) : friendly;
+  });
+  return out.filter((s) => s !== "").join(" ") || friendly;
+}
+
 function normalizeZones(z, own, where) {
   if (z === undefined || z === null || z === false) return null;
   if (typeof z !== "object" || Array.isArray(z)) throw new Error(`media-switcher-card: ${where} 'zones' must be an object.`);
@@ -199,6 +236,7 @@ function normalizeZones(z, own, where) {
   }
   return {
     duration: typeof z.duration === "number" ? z.duration : undefined,
+    name: normalizeNameParts(z.name, where),
     entities,
     include: include.map(globRegex),
     exclude: exclude.map(globRegex),
@@ -832,7 +870,7 @@ class MediaSwitcherCard extends HTMLElement {
     };
     z.entities.forEach(add);
     if (z.include.length) {
-      const names = (id) => (this._hass.states[id] && this._hass.states[id].attributes.friendly_name) || id;
+      const names = (id) => composeName(this._hass, id, z.name);
       Object.keys(this._hass.states)
         .filter((id) => id.startsWith("media_player.") && z.include.some((r) => r.test(id)) && !z.exclude.some((r) => r.test(id)))
         .sort((a, b) => String(names(a)).localeCompare(String(names(b))))
@@ -895,7 +933,7 @@ class MediaSwitcherCard extends HTMLElement {
       const a = st ? st.attributes : {};
       const gone = !st || st.state === "unavailable";
       row.querySelector(".zi").setAttribute("icon", a.icon || "mdi:speaker");
-      row.querySelector(".zn").textContent = a.friendly_name || id;
+      row.querySelector(".zn").textContent = composeName(this._hass, id, z.name);
       row.querySelector(".zs").textContent = st ? st.state.replace(/_/g, " ") : "unavailable";
       const mute = row.querySelector(".zm");
       mute.hidden = !(z.mute && supports(st, FEATURE.VOLUME_MUTE));

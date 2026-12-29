@@ -318,6 +318,18 @@ EVALUATE = """async()=>{
   const zupd=(x,over)=>{x.hass=hassOf(zst(over))};
   const zrows=(x)=>[...x.shadowRoot.querySelectorAll('.zr')];
   const zbox=(x)=>x.shadowRoot.querySelector('.zones');
+  const regH=(states)=>({...hassOf(states),
+    entities:{'media_player.kitchen_alexa':{entity_id:'media_player.kitchen_alexa',device_id:'d1'},'media_player.bath_alexa':{entity_id:'media_player.bath_alexa',device_id:'d2',name:'Echo'},'media_player.den_alexa':{entity_id:'media_player.den_alexa',area_id:'a3'}},
+    devices:{d1:{name:'Kitchen Speaker',area_id:'a1'},d2:{name:'Bath Dot',name_by_user:'Bath Echo',area_id:'a2'}},
+    areas:{a1:{name:'Kitchen',floor_id:'f1'},a2:{name:'Bathroom'},a3:{name:'Den'}},floors:{f1:{name:'Main'}}});
+  const zNames=async(name)=>{const x=mk(zcfg({name}),zst());x.hass=regH(zst());await tick(150);return zrows(x).map(r=>r.querySelector('.zn').textContent)};
+  out.zones_name_default=await zNames(undefined);
+  out.zones_name_area=await zNames([{type:'area'}]);
+  out.zones_name_composed=await zNames([{type:'floor'},{type:'area'},{type:'entity'}]);
+  out.zones_name_sorted=await (async()=>{const ov=zst({'media_player.kitchen_alexa':S('playing',{friendly_name:'A Kitchen',supported_features:ZF}),'media_player.bath_alexa':S('idle',{friendly_name:'B Bath',supported_features:ZF}),'media_player.den_alexa':S('off',{friendly_name:'C Den',supported_features:ZF})});const x=mk(zcfg({name:[{type:'area'}]}),ov);x.hass=regH(ov);await tick(150);return zrows(x).map(r=>r.querySelector('.zn').textContent)})();
+  out.zones_name_device=await zNames({type:'device'});
+  out.zones_name_text=await zNames([{type:'text',text:'Zone'},{type:'area'}]);
+  out.zones_name_errors=[err({players:[{entity:'media_player.spotify',zones:{entities:['media_player.a'],name:'area'}}]}),err({players:[{entity:'media_player.spotify',zones:{entities:['media_player.a'],name:[{type:'text'}]}}]}),err({players:[{entity:'media_player.spotify',zones:{entities:['media_player.a'],name:[]}}]})];
   const zk=mk(zcfg(),zst());await tick(150);
   out.zones_rows=[zbox(zk).hidden,zrows(zk).map(r=>r.dataset.zone),zrows(zk).map(r=>r.querySelector('.zn').textContent)];
   out.zones_row_content=zrows(zk).map(r=>[r.querySelector('.zs').textContent,r.querySelector('.zv').value,r.querySelector('.zv').disabled,r.querySelector('.zv').hidden,r.querySelector('.zm').hidden,r.querySelector('.zm').firstElementChild.getAttribute('icon'),r.querySelector('.zp').hidden]);
@@ -833,6 +845,13 @@ async def main():
     t("zones: a negative top margin is left alone", o["zones_fixed_negative_margin"], [300, -10])
     t("zones: the card and the margin go back when the rows go away", o["zones_margin_restored"], [300, 20, ""])
     t("zones: a drag that starts on a slider does not swipe", o["zones_swipe_ignores_slider"], ["media_player.spotify", "media_player.spotify"])
+    t("zones: no name option shows the friendly names", o["zones_name_default"], ["Bathroom Speaker", "Den Speaker", "Kitchen Speaker"])
+    t("zones: name by area", o["zones_name_area"], ["Bathroom", "Den", "Kitchen"])
+    t("zones: composed name, floor then area then entity", o["zones_name_composed"], ["Bathroom Echo", "Den Den Speaker", "Main Kitchen"])
+    t("zones: rows are sorted by the name they show", o["zones_name_sorted"], ["Bathroom", "Den", "Kitchen"])
+    t("zones: name by device", o["zones_name_device"], ["Bath Echo", "Den Speaker", "Kitchen Speaker"])
+    t("zones: text parts", o["zones_name_text"], ["Zone Bathroom", "Zone Den", "Zone Kitchen"])
+    t("zones: name errors", o["zones_name_errors"], ["media-switcher-card: player 1 zones 'name' must be a list of parts like {type: area}, with type entity, device, area, floor or text (text needs a 'text').","media-switcher-card: player 1 zones 'name' must be a list of parts like {type: area}, with type entity, device, area, floor or text (text needs a 'text').","media-switcher-card: player 1 zones 'name' must be a list of parts like {type: area}, with type entity, device, area, floor or text (text needs a 'text')."])
     t("zones: config errors", o["zones_errors"], ["media-switcher-card: player 1 'zones' must be an object.", "media-switcher-card: player 1 zones needs 'entities' or a filter with 'include'.", "media-switcher-card: player 1 zones 'entities' must name media players, for example media_player.*_alexa.", "media-switcher-card: player 1 zones filter 'exclude' must name media players, for example media_player.*_alexa.", "media-switcher-card: player 1 zones 'mute' must be true or false.", "media-switcher-card: player 1 zones rule 1 needs 'state' or 'state_not'.", "no error"])
     t("zones: the visual editor keeps them", o["zones_editor_keeps"], {"entities": ["media_player.b"]})
     t("swipe: a media query turns swipe on where it matches", o["cswipe_on"], "media_player.spotify")
