@@ -111,6 +111,10 @@ Each entry under `players` takes these, and so does `defaults` for every player 
 
 Theme variable: `--media-switcher-card-scrim` is the gradient over `cover` and `full_cover` pictures (replaces the `scrim` option's gradient). `--media-switcher-card-menu-background` is the background of the source menu (default: `--primary-background-color`, so it stays solid when your card background is translucent).
 
+## Visual editor
+
+Card options are in collapsible **Behavior** and **Appearance** groups, and **Defaults for every player** in a panel below. Each player is a numbered tab (the plus tab adds one; the toolbar moves it before or after, duplicates it or deletes it). A player tab has its entity, name and icon, a **Display** group, a **Rules** panel and a **Zones** panel. In Zones, `filter`, `name` and `when` are YAML fields; a zone needs `entities` or a `filter` with `include` before the card accepts it. The `swipe` media query is YAML only. The card shows a sample in the card picker.
+
 ## How it works, and what to expect
 
 The native card is created with Home Assistant's `loadCardHelpers().createCardElement`, kept hidden inside this card's shadow DOM, and re-pointed at the winning player when the rules change, so there is only ever one. This card then injects a small stylesheet into it: the native background and artwork, its own card chrome, its power button and its three dots are hidden, and the text takes the theme colour. The replacements are drawn by this card and call the `media_player` services directly.

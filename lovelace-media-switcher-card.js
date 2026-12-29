@@ -1235,26 +1235,33 @@ const OPTION_SCHEMA = [
   { name: "scrim", selector: { number: { min: 0, max: 1, step: 0.05, mode: "box" } } },
   { type: "grid", name: "", schema: [...TRI_FIELDS.map((k) => sel(k, SHOW_OPTIONS)), sel("more_info", MORE_OPTIONS)] },
 ];
+const group = (name, title, icon, schema) => ({ type: "expandable", name, title, icon, flatten: true, schema });
 const CARD_SCHEMA = [
-  {
-    type: "grid",
-    name: "",
-    schema: [
-      { name: "transparent", selector: { boolean: {} } },
-      { name: "switcher", selector: { boolean: {} } },
-      { name: "swipe", selector: { boolean: {} } },
-      { name: "dots", selector: { boolean: {} } },
-      { name: "width", selector: { text: {} } },
-      { name: "height", selector: { text: {} } },
-      { name: "margin", selector: { text: {} } },
-    ],
-  },
+  group("behavior", "Behavior", "mdi:tune-variant", [
+    { name: "switcher", selector: { boolean: {} } },
+    { name: "swipe", selector: { boolean: {} } },
+    { name: "dots", selector: { boolean: {} } },
+  ]),
+  group("appearance", "Appearance", "mdi:palette-outline", [
+    { name: "transparent", selector: { boolean: {} } },
+    { name: "width", selector: { text: {} } },
+    { name: "height", selector: { text: {} } },
+    { name: "margin", selector: { text: {} } },
+  ]),
 ];
 const PLAYER_SCHEMA = [
   { name: "entity", required: true, selector: { entity: { domain: "media_player" } } },
   { name: "name", selector: { text: {} } },
   { name: "icon", selector: { icon: {} } },
-  ...OPTION_SCHEMA,
+  group("display", "Display", "mdi:monitor", OPTION_SCHEMA),
+];
+const ZONE_SCHEMA = [
+  { name: "entities", selector: { entity: { domain: "media_player", multiple: true } } },
+  { type: "grid", name: "", schema: [{ name: "mute", selector: { boolean: {} } }, { name: "power", selector: { boolean: {} } }] },
+  { name: "duration", selector: { number: { min: 0, max: 5000, step: 50, mode: "box", unit_of_measurement: "ms" } } },
+  { name: "when", selector: { object: {} } },
+  { name: "filter", selector: { object: {} } },
+  { name: "name", selector: { object: {} } },
 ];
 const RULE_SCHEMA = [
   { name: "entity", selector: { entity: {} } },
@@ -1272,6 +1279,28 @@ const LABELS = {
   state_not: "State is not",
   state: "State is",
   attribute: "Attribute (instead of the state)",
+  entities: "Speakers (listed ones come first)",
+  mute: "Mute button",
+  power: "Power button",
+  duration: "Grow-in time",
+  when: "Show while (rules)",
+  filter: "Filter (include / exclude, with * wildcards)",
+  name: "Name",
+};
+const HELP = {
+  switcher: "A menu to pick the player by hand.",
+  swipe: "Swipe sideways to change player. For a phone only, write a media query in YAML.",
+  dots: "Leave room under the card with a margin.",
+  width: "Pixels or a CSS length.",
+  height: "Pixels or a CSS length. The card clips and never scrolls.",
+  margin: "CSS margin, negatives allowed, for example 0 -16px 0 0.",
+  scrim: "How strong the gradient over cover pictures is at the bottom.",
+};
+const ZONE_HELP = {
+  entities: "Needs these or a filter.",
+  when: "Rules, as for a player. Leave empty to always show the rows.",
+  filter: "YAML with include and exclude lists of {entity_id: media_player.*_alexa}.",
+  name: "YAML list of parts, for example [{type: area}, {type: entity}].",
 };
 const label = (s) => LABELS[s.name] || (s.name || "").replace(/_/g, " ").replace(/^\w/, (m) => m.toUpperCase());
 
@@ -1314,6 +1343,7 @@ class MediaSwitcherCardEditor extends HTMLElement {
     super();
     this._built = false;
     this._sig = null;
+    this._selected = 0;
   }
 
   setConfig(config) {
@@ -1347,30 +1377,49 @@ class MediaSwitcherCardEditor extends HTMLElement {
     this._emit({ ...this._config, players });
   }
 
+  /* Write a new player list and show the tab `select`. */
+  _setPlayers(players, select) {
+    if (select !== undefined) this._selected = select;
+    this._commit(players);
+    this._refresh();
+  }
+
   _build() {
     this._built = true;
     this.innerHTML = `
       <style>
-        media-switcher-card-editor ha-form{display:block;margin-bottom:12px}
-        media-switcher-card-editor h3{margin:16px 0 8px;font-size:14px;font-weight:500;color:var(--primary-text-color)}
+        media-switcher-card-editor ha-form{display:block}
+        media-switcher-card-editor ha-form.card{margin-bottom:12px}
+        media-switcher-card-editor ha-expansion-panel{display:block;margin:12px 0}
+        media-switcher-card-editor .inner{padding:0 8px 8px}
         media-switcher-card-editor h4{margin:12px 0 6px;font-size:13px;font-weight:500;color:var(--secondary-text-color)}
-        media-switcher-card-editor .player{border:1px solid var(--divider-color);border-radius:8px;padding:12px;margin-bottom:12px}
         media-switcher-card-editor .rule{border:1px solid var(--divider-color);border-radius:8px;padding:8px 12px;margin-bottom:8px}
         media-switcher-card-editor .bar{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
-        media-switcher-card-editor button{font:inherit;padding:6px 12px;border-radius:6px;border:1px solid var(--divider-color);background:none;color:var(--primary-text-color);cursor:pointer}
-        media-switcher-card-editor button[disabled]{opacity:.4;cursor:default}
+        media-switcher-card-editor .bar button,media-switcher-card-editor .rule button{font:inherit;padding:6px 12px;border-radius:6px;border:1px solid var(--divider-color);background:none;color:var(--primary-text-color);cursor:pointer}
         media-switcher-card-editor p{margin:0 0 8px;font-size:12px;color:var(--secondary-text-color)}
+        media-switcher-card-editor .tabs{display:flex;align-items:center;border-bottom:1px solid var(--divider-color);overflow-x:auto}
+        media-switcher-card-editor .tab{appearance:none;background:none;border:0;border-bottom:2px solid transparent;color:var(--secondary-text-color);font:inherit;font-weight:500;padding:12px 16px;cursor:pointer;flex:0 0 auto}
+        media-switcher-card-editor .tab.active{color:var(--primary-color);border-bottom-color:var(--primary-color)}
+        media-switcher-card-editor .tab.add{margin-left:auto;padding:8px 12px}
+        media-switcher-card-editor .toolbar{display:flex;align-items:center;justify-content:flex-end;gap:4px;padding:8px 0;color:var(--secondary-text-color)}
+        media-switcher-card-editor .iconbtn{appearance:none;background:none;border:0;border-radius:50%;width:40px;height:40px;padding:0;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;color:inherit}
+        media-switcher-card-editor .iconbtn:hover{background:var(--secondary-background-color)}
+        media-switcher-card-editor .iconbtn[disabled]{opacity:.35;cursor:default;pointer-events:none}
+        media-switcher-card-editor .empty{color:var(--secondary-text-color);padding:12px 0}
+        media-switcher-card-editor [hidden]{display:none!important}
       </style>
       <ha-form class="card"></ha-form>
-      <h3>Defaults</h3>
-      <p>Used by every player that does not set its own.</p>
-      <ha-form class="defaults"></ha-form>
-      <h3>Players</h3>
+      <ha-expansion-panel class="defpanel" outlined header="Defaults for every player">
+        <div class="inner"><p>Used by every player that does not set its own.</p><ha-form class="defaults"></ha-form></div>
+      </ha-expansion-panel>
       <p>The first player whose rules match is shown. A player without rules is the fallback.</p>
-      <div class="list"></div>
-      <div class="bar"><button class="add">Add a player</button></div>`;
+      <div class="tabs"></div>
+      <div class="toolbar"></div>
+      <div class="empty" hidden>No players yet. Use the plus tab to add one.</div>
+      <div class="list"></div>`;
     const card = this.querySelector("ha-form.card");
     card.computeLabel = label;
+    card.computeHelper = (s) => HELP[s.name];
     card.schema = CARD_SCHEMA;
     card.addEventListener("value-changed", (e) => {
       e.stopPropagation();
@@ -1381,16 +1430,13 @@ class MediaSwitcherCardEditor extends HTMLElement {
     });
     const defaults = this.querySelector("ha-form.defaults");
     defaults.computeLabel = label;
+    defaults.computeHelper = (s) => HELP[s.name];
     defaults.schema = OPTION_SCHEMA;
     defaults.addEventListener("value-changed", (e) => {
       e.stopPropagation();
       const d = clean(fromForm(e.detail.value, this._config.defaults || {}));
       const { defaults: _d, ...rest } = this._config;
       this._emit(Object.keys(d).length ? { ...rest, defaults: d } : rest);
-    });
-    this.querySelector(".add").addEventListener("click", () => {
-      this._commit([...this._players(), { entity: "" }]);
-      this._refresh();
     });
   }
 
@@ -1401,12 +1447,14 @@ class MediaSwitcherCardEditor extends HTMLElement {
     this._commit(cur);
   }
 
+  /* The selected player: its form, then Rules and Zones panels. */
   _buildPlayer(i, list) {
     const box = document.createElement("div");
     box.className = "player";
     const pf = document.createElement("ha-form");
     pf.className = "pform";
     pf.computeLabel = label;
+    pf.computeHelper = (s) => HELP[s.name];
     pf.schema = PLAYER_SCHEMA;
     pf.addEventListener("value-changed", (e) => {
       e.stopPropagation();
@@ -1414,8 +1462,18 @@ class MediaSwitcherCardEditor extends HTMLElement {
       cur[i] = clean(fromForm(e.detail.value, cur[i] || {}));
       this._commit(cur);
     });
-    const h = document.createElement("h4");
-    h.textContent = "Rules (all must match)";
+    const panel = (cls, header) => {
+      const el = document.createElement("ha-expansion-panel");
+      el.className = cls;
+      el.setAttribute("outlined", "");
+      el.setAttribute("header", header);
+      el.header = header;
+      const inner = document.createElement("div");
+      inner.className = "inner";
+      el.appendChild(inner);
+      return [el, inner];
+    };
+    const [rulesPanel, rulesIn] = panel("rulespanel", "Rules (all must match)");
     const rules = document.createElement("div");
     rules.className = "rules";
     this._rules(this._players()[i]).forEach((_, r) => {
@@ -1444,35 +1502,32 @@ class MediaSwitcherCardEditor extends HTMLElement {
     });
     const bar = document.createElement("div");
     bar.className = "bar";
-    const mk = (cls, text, fn) => {
-      const b = document.createElement("button");
-      b.className = cls;
-      b.textContent = text;
-      b.addEventListener("click", fn);
-      bar.appendChild(b);
-      return b;
-    };
-    mk("add-rule", "Add a rule", () => {
+    const add = document.createElement("button");
+    add.className = "add-rule";
+    add.textContent = "Add a rule";
+    add.addEventListener("click", () => {
       this._setRules(i, [...this._rules(this._players()[i]), {}]);
       this._refresh();
     });
-    const move = (d) => () => {
+    bar.appendChild(add);
+    rulesIn.append(rules, bar);
+
+    const [zonesPanel, zonesIn] = panel("zonespanel", "Zones (volume for other speakers)");
+    const zf = document.createElement("ha-form");
+    zf.className = "zform";
+    zf.computeLabel = label;
+    zf.computeHelper = (s) => ZONE_HELP[s.name];
+    zf.schema = ZONE_SCHEMA;
+    zf.addEventListener("value-changed", (e) => {
+      e.stopPropagation();
       const cur = this._players();
-      const j = i + d;
-      if (j < 0 || j >= cur.length) return;
-      [cur[i], cur[j]] = [cur[j], cur[i]];
+      const { zones: _z, ...rest } = cur[i] || {};
+      const z = clean({ ...e.detail.value });
+      cur[i] = Object.keys(z).length ? { ...rest, zones: z } : rest;
       this._commit(cur);
-      this._refresh();
-    };
-    mk("up", "Move up", move(-1));
-    mk("down", "Move down", move(1));
-    mk("rm-player", "Remove this player", () => {
-      const cur = this._players();
-      cur.splice(i, 1);
-      this._commit(cur);
-      this._refresh();
     });
-    box.append(pf, h, rules, bar);
+    zonesIn.append(zf);
+    box.append(pf, rulesPanel, zonesPanel);
     list.appendChild(box);
   }
 
@@ -1486,27 +1541,88 @@ class MediaSwitcherCardEditor extends HTMLElement {
       card.hass = this._hass;
       dform.hass = this._hass;
     }
-    const list = this.querySelector(".list");
     const ps = this._players();
-    // Rebuild the list only when the players or their rule counts change, so
-    // typing keeps its focus. A reorder only changes the forms' data.
-    const sig = `${ps.length}|${ps.map((p) => this._rules(p).length).join(",")}`;
+    if (this._selected >= ps.length) this._selected = Math.max(0, ps.length - 1);
+    const sel = this._selected;
+
+    const tabs = this.querySelector(".tabs");
+    tabs.innerHTML = "";
+    ps.forEach((p, i) => {
+      const b = document.createElement("button");
+      b.className = `tab${i === sel ? " active" : ""}`;
+      b.textContent = String(i + 1);
+      b.title = p.name || p.entity || "";
+      b.addEventListener("click", () => {
+        this._selected = i;
+        this._refresh();
+      });
+      tabs.appendChild(b);
+    });
+    const add = document.createElement("button");
+    add.className = "tab add";
+    add.title = "Add a player";
+    add.innerHTML = '<ha-icon icon="mdi:plus"></ha-icon>';
+    add.addEventListener("click", () => this._setPlayers([...ps, { entity: "" }], ps.length));
+    tabs.appendChild(add);
+
+    const bar = this.querySelector(".toolbar");
+    bar.innerHTML = "";
+    bar.hidden = !ps.length;
+    this.querySelector(".empty").hidden = !!ps.length;
+    const list = this.querySelector(".list");
+    if (!ps.length) {
+      this._sig = null;
+      list.innerHTML = "";
+      return;
+    }
+    const btn = (icon, title, cls, action, disabled) => {
+      const b = document.createElement("button");
+      b.className = `iconbtn ${cls}`;
+      b.title = title;
+      b.disabled = !!disabled;
+      b.innerHTML = `<ha-icon icon="${icon}"></ha-icon>`;
+      b.addEventListener("click", action);
+      bar.appendChild(b);
+    };
+    const swap = (to) => {
+      const cur = ps.slice();
+      [cur[sel], cur[to]] = [cur[to], cur[sel]];
+      this._setPlayers(cur, to);
+    };
+    btn("mdi:arrow-left", "Move before", "prev", () => swap(sel - 1), sel === 0);
+    btn("mdi:arrow-right", "Move after", "next", () => swap(sel + 1), sel === ps.length - 1);
+    btn("mdi:content-copy", "Duplicate", "copy", () => {
+      const cur = ps.slice();
+      cur.splice(sel + 1, 0, { ...ps[sel] });
+      this._setPlayers(cur, sel + 1);
+    });
+    btn("mdi:delete", "Delete", "delete", () => {
+      const cur = ps.slice();
+      cur.splice(sel, 1);
+      this._setPlayers(cur, Math.max(0, sel - 1));
+    });
+
+    // Rebuild the player's panel only when the tab or its rule count changes,
+    // so typing keeps its focus.
+    const p = ps[sel] || {};
+    const sig = `${sel}|${this._rules(p).length}`;
     if (sig !== this._sig) {
       this._sig = sig;
       list.innerHTML = "";
-      ps.forEach((_, i) => this._buildPlayer(i, list));
+      this._buildPlayer(sel, list);
     }
-    [...list.children].forEach((box, i) => {
-      const p = ps[i] || {};
-      const pf = box.querySelector("ha-form.pform");
-      pf.data = toForm(p);
-      if (this._hass) pf.hass = this._hass;
-      box.querySelector(".up").disabled = i === 0;
-      box.querySelector(".down").disabled = i === ps.length - 1;
-      [...box.querySelectorAll(".rule ha-form")].forEach((rf, r) => {
-        rf.data = this._rules(p)[r] || {};
-        if (this._hass) rf.hass = this._hass;
-      });
+    const box = list.firstElementChild;
+    const pf = box.querySelector("ha-form.pform");
+    pf.data = toForm(p);
+    const zf = box.querySelector("ha-form.zform");
+    zf.data = p.zones && typeof p.zones === "object" ? p.zones : {};
+    if (this._hass) {
+      pf.hass = this._hass;
+      zf.hass = this._hass;
+    }
+    [...box.querySelectorAll(".rule ha-form")].forEach((rf, r) => {
+      rf.data = this._rules(p)[r] || {};
+      if (this._hass) rf.hass = this._hass;
     });
   }
 }
@@ -1519,4 +1635,5 @@ window.customCards.push({
   type: "media-switcher-card",
   name: "Media Switcher Card",
   description: "One media player card that switches between several media players by rules.",
+  preview: true,
 });
