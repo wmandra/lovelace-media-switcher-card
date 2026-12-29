@@ -1045,7 +1045,7 @@ class MediaSwitcherCard extends HTMLElement {
     this._hass.callService("media_player", "volume_set", { entity_id: row.dataset.zone, volume_level: Number(inp.value) / 100 });
   }
 
-  _step(dir) {
+  _step(dir, far) {
     const n = this._config.players.length;
     if (n < 2) return;
     const from = this._active >= 0 ? this._active : dir > 0 ? -1 : n;
@@ -1053,9 +1053,11 @@ class MediaSwitcherCard extends HTMLElement {
     this._closeMenu();
     this.hass = this._hass;
     if (this._card && this._card.animate && !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) {
+      // after a swipe the new player slides in from the side the old one left towards
+      const px = far ? Math.round(this._card.getBoundingClientRect().width * 0.5) : 28;
       this._card.animate(
-        [{ transform: `translateX(${dir > 0 ? 28 : -28}px)`, opacity: 0.35 }, { transform: "none", opacity: 1 }],
-        { duration: 220, easing: "ease-out" }
+        [{ transform: `translateX(${dir > 0 ? px : -px}px)`, opacity: far ? 0 : 0.35 }, { transform: "none", opacity: 1 }],
+        { duration: far ? 260 : 220, easing: "ease-out" }
       );
     }
   }
@@ -1130,10 +1132,11 @@ class MediaSwitcherCard extends HTMLElement {
       this._step(dir);
       return;
     }
-    const out = card.animate([from, { transform: `translateX(${dir > 0 ? -40 : 40}px)`, opacity: "0" }], { duration: 110, easing: "ease-in", fill: "forwards" });
+    const px = Math.round(card.getBoundingClientRect().width * 0.5);
+    const out = card.animate([from, { transform: `translateX(${dir > 0 ? -px : px}px)`, opacity: "0" }], { duration: 140, easing: "ease-in", fill: "forwards" });
     const done = () => {
       out.cancel();
-      this._step(dir);
+      this._step(dir, true);
     };
     out.finished.then(done, done);
   }

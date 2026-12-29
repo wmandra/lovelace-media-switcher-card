@@ -268,6 +268,8 @@ EVALUATE = """async()=>{
    ptr(el,'pointermove',60,100);const more=card.style.transform;
    ptr(el,'pointerup',60,100);await tick(30);
    const sliding=[card.getAnimations().length>0,entOf(f)];
+   await tick(220);
+   out.swipe_slides_in=(()=>{const an=card.getAnimations().filter(x=>!(x instanceof CSSTransition));const k=an.length?an[0].effect.getKeyframes()[0]:{};return [an.length,entOf(f),parseFloat(String(k.transform).replace('translateX(',''))>20,String(k.opacity)]})();
    await tick(400);
    out.swipe_commit=[more,sliding,entOf(f),card.style.transform,card.style.opacity,getComputedStyle(card).opacity,card.getAnimations().filter(x=>!(x instanceof CSSTransition)).length];
    const g=mk({swipe:true,players:swPl});await tick();const gc=g.shadowRoot.querySelector('ha-card');
@@ -802,6 +804,7 @@ async def main():
     t("swipe: wraps around in both directions", [o["swipe_wraps_forward"], o["swipe_wraps_back"], o["swipe_right"]], ["media_player.appletv", "media_player.alexa", "media_player.spotify"])
     t("swipe: the card follows the finger while it is down, damped, and fades", o["swipe_follows"], ["translateX(-60px)", True, "media_player.appletv"])
     t("swipe: letting go far enough slides the card out, then the next player in", o["swipe_commit"], ["translateX(-84px)", [True, "media_player.appletv"], "media_player.spotify", "", "", "1", 0])
+    t("swipe: the new player slides in from the side, starting faded out", o["swipe_slides_in"], [1, "media_player.spotify", True, "0"])
     t("swipe: letting go too early springs the card back", o["swipe_springs_back"], ["translateX(-18px)", "", "", "media_player.appletv"])
     t("swipe: a cancelled drag springs back too", o["swipe_cancel"], [True, "", "media_player.appletv"])
     t("swipe: a drag on a button or a vertical drag does not move the card", [o["swipe_no_follow_on_button"], o["swipe_no_follow_vertical"]], ["", ""])
