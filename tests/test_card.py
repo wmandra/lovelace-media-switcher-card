@@ -242,31 +242,51 @@ EVALUATE = """async()=>{
   out.sw_reset=entOf(sxMain);
   // ---- swipe and dots
   const ptr=(el,type,x,y,o={})=>el.dispatchEvent(new PointerEvent(type,{bubbles:true,composed:true,cancelable:true,pointerId:1,pointerType:'touch',clientX:x,clientY:y,button:0,...o}));
-  const drag=(el,dx,dy=0,o={})=>{ptr(el,'pointerdown',200,100,o);ptr(el,'pointermove',200+dx/2,100+dy/2,o);ptr(el,'pointermove',200+dx,100+dy,o);ptr(el,'pointerup',200+dx,100+dy,o)};
+  const drag=async(el,dx,dy=0,o={})=>{ptr(el,'pointerdown',200,100,o);ptr(el,'pointermove',200+dx/2,100+dy/2,o);ptr(el,'pointermove',200+dx,100+dy,o);ptr(el,'pointerup',200+dx,100+dy,o);await tick(260)};
   const swPl=[{entity:'media_player.appletv',name:'A'},{entity:'media_player.spotify',name:'B'},{entity:'media_player.alexa',name:'C'}];
   const swc=mk({swipe:true,players:swPl});await tick();
   const grab=(x)=>inner(x).shadowRoot.querySelector('.player');
   out.swipe_start=entOf(swc);
-  drag(grab(swc),-120);await tick();out.swipe_left_1=entOf(swc);
-  drag(grab(swc),-120);await tick();out.swipe_left_2=entOf(swc);
-  drag(grab(swc),-120);await tick();out.swipe_wraps_forward=entOf(swc);
-  drag(grab(swc),120);await tick();out.swipe_wraps_back=entOf(swc);
-  drag(grab(swc),120);await tick();out.swipe_right=entOf(swc);
+  await drag(grab(swc),-120);await tick(250);out.swipe_left_1=entOf(swc);
+  await drag(grab(swc),-120);await tick();out.swipe_left_2=entOf(swc);
+  await drag(grab(swc),-120);await tick();out.swipe_wraps_forward=entOf(swc);
+  await drag(grab(swc),120);await tick();out.swipe_wraps_back=entOf(swc);
+  await drag(grab(swc),120);await tick();out.swipe_right=entOf(swc);
   const swHold=entOf(swc);
-  drag(grab(swc),-20);await tick();out.swipe_too_short=[entOf(swc),swHold];
-  drag(grab(swc),-120,-150);await tick();out.swipe_vertical=[entOf(swc),swHold];
-  drag(grab(swc),-120,100);await tick();out.swipe_diagonal=[entOf(swc),swHold];
-  drag(inner(swc).shadowRoot.querySelector('ha-icon-button'),-120);await tick();out.swipe_from_button=[entOf(swc),swHold];
-  drag(swc.shadowRoot.querySelector('.more'),-120);await tick();out.swipe_from_card_button=[entOf(swc),swHold];
-  drag(grab(swc),-120,0,{pointerType:'mouse',button:2});await tick();out.swipe_right_mouse_button=[entOf(swc),swHold];
-  drag(grab(swc),-120,0,{pointerType:'mouse'});await tick();out.swipe_mouse_drag=entOf(swc);
+  await drag(grab(swc),-20);await tick();out.swipe_too_short=[entOf(swc),swHold];
+  await drag(grab(swc),-120,-150);await tick();out.swipe_vertical=[entOf(swc),swHold];
+  await drag(grab(swc),-120,100);await tick();out.swipe_diagonal=[entOf(swc),swHold];
+  await drag(inner(swc).shadowRoot.querySelector('ha-icon-button'),-120);await tick();out.swipe_from_button=[entOf(swc),swHold];
+  await drag(swc.shadowRoot.querySelector('.more'),-120);await tick();out.swipe_from_card_button=[entOf(swc),swHold];
+  await drag(grab(swc),-120,0,{pointerType:'mouse',button:2});await tick();out.swipe_right_mouse_button=[entOf(swc),swHold];
+  await drag(grab(swc),-120,0,{pointerType:'mouse'});await tick();out.swipe_mouse_drag=entOf(swc);
+  // the card follows the finger while it is down
+  {const f=mk({swipe:true,players:swPl});await tick();const el=grab(f);const card=f.shadowRoot.querySelector('ha-card');
+   ptr(el,'pointerdown',200,100);ptr(el,'pointermove',150,100);ptr(el,'pointermove',100,100);
+   const op=Number(card.style.opacity);
+   out.swipe_follows=[card.style.transform,op<1&&op>0.5,entOf(f)];
+   ptr(el,'pointermove',60,100);const more=card.style.transform;
+   ptr(el,'pointerup',60,100);await tick(30);
+   const sliding=[card.getAnimations().length>0,entOf(f)];
+   await tick(400);
+   out.swipe_commit=[more,sliding,entOf(f),card.style.transform,card.style.opacity,getComputedStyle(card).opacity,card.getAnimations().filter(x=>!(x instanceof CSSTransition)).length];
+   const g=mk({swipe:true,players:swPl});await tick();const gc=g.shadowRoot.querySelector('ha-card');
+   ptr(grab(g),'pointerdown',200,100);ptr(grab(g),'pointermove',170,100);const short=gc.style.transform;ptr(grab(g),'pointerup',170,100);await tick(250);
+   out.swipe_springs_back=[short,gc.style.transform,gc.style.opacity,entOf(g)];
+   ptr(grab(g),'pointerdown',200,100);ptr(grab(g),'pointermove',120,100);const mid=gc.style.transform;ptr(grab(g),'pointercancel',120,100);await tick(250);
+   out.swipe_cancel=[mid!=='',gc.style.transform,entOf(g)];
+   ptr(inner(g).shadowRoot.querySelector('ha-icon-button'),'pointerdown',200,100);ptr(inner(g).shadowRoot.querySelector('ha-icon-button'),'pointermove',100,100);
+   out.swipe_no_follow_on_button=gc.style.transform;ptr(inner(g).shadowRoot.querySelector('ha-icon-button'),'pointerup',100,100);
+   ptr(grab(g),'pointerdown',200,100);ptr(grab(g),'pointermove',200,170);ptr(grab(g),'pointermove',140,175);
+   out.swipe_no_follow_vertical=gc.style.transform;ptr(grab(g),'pointerup',140,175);await tick(250);
+  }
   const swOff=mk({players:swPl});await tick();
-  drag(grab(swOff),-120);await tick();out.swipe_off_by_default=entOf(swOff);
+  await drag(grab(swOff),-120);await tick();out.swipe_off_by_default=entOf(swOff);
   const swOne=mk({swipe:true,dots:true,players:[{entity:'media_player.spotify'}]});await tick();
-  drag(grab(swOne),-120);await tick();out.swipe_single=[entOf(swOne),swOne.shadowRoot.querySelector('.dots').hidden];
+  await drag(grab(swOne),-120);await tick();out.swipe_single=[entOf(swOne),swOne.shadowRoot.querySelector('.dots').hidden];
   out.swipe_touch_action=[cs(swc.shadowRoot.querySelector('ha-card'),'touchAction'),cs(swOff.shadowRoot.querySelector('ha-card'),'touchAction'),cs(swOne.shadowRoot.querySelector('ha-card'),'touchAction')];
   const swk=mk({swipe:true,switcher:true,players:swPl});await tick();
-  drag(grab(swk),-120);await tick();
+  await drag(grab(swk),-120);await tick();
   swk.shadowRoot.querySelector('.more').click();await tick();
   out.swipe_swallows_click=mn(swk).hidden;
   await tick(450);
@@ -275,7 +295,7 @@ EVALUATE = """async()=>{
   swk.shadowRoot.querySelector('.more').click();await tick();
   out.swipe_menu_open_ignored=(()=>{swk.shadowRoot.querySelector('.more').click();const before=entOf(swk);const m=mn(swk);const it=m.querySelector('.mi');ptr(it,'pointerdown',200,100);ptr(it,'pointermove',100,100);ptr(it,'pointerup',60,100);return [before,entOf(swk)]})();
   const swAuto=mk({swipe:true,players:[{entity:'media_player.appletv',when:{state_not:'off'}},{entity:'media_player.spotify',when:{state:'playing'}},{entity:'media_player.alexa'}]});await tick();
-  drag(grab(swAuto),-120);await tick();out.swipe_manual=entOf(swAuto);
+  await drag(grab(swAuto),-120);await tick();out.swipe_manual=entOf(swAuto);
   upd(swAuto,{'media_player.appletv':S('playing',{})});await tick();out.swipe_rule_takes_over=entOf(swAuto);
   const dt=mk({dots:true,height:'200px',margin:'0 0 20px',players:swPl});await tick();
   const dd=dt.shadowRoot.querySelector('.dots');const dc=dt.shadowRoot.querySelector('ha-card');
@@ -338,7 +358,7 @@ EVALUATE = """async()=>{
   out.zones_fixed_negative_margin=[lFixNeg.card,lFixNeg.mt];
   {const x=lFixM.x;zupd(x,{'media_player.spotify':S('playing',{supported_features:FEAT.VOLUME_SET,source:'Kitchen'})});await tick(500);
    out.zones_margin_restored=[Math.round(x.shadowRoot.querySelector('ha-card').getBoundingClientRect().height),Math.round(parseFloat(getComputedStyle(x).marginTop)),x.style.marginTop]}
-  out.zones_swipe_ignores_slider=await (async()=>{const x=mk({...zcfg(),swipe:true,players:[{entity:'media_player.spotify',zones:zcfg().players[0].zones},{entity:'media_player.alexa'}]},zst());await tick(150);const before=entOf(x);drag(zrows(x)[0].querySelector('.zv'),-120);await tick();return [before,entOf(x)]})();
+  out.zones_swipe_ignores_slider=await (async()=>{const x=mk({...zcfg(),swipe:true,players:[{entity:'media_player.spotify',zones:zcfg().players[0].zones},{entity:'media_player.alexa'}]},zst());await tick(150);const before=entOf(x);await drag(zrows(x)[0].querySelector('.zv'),-120);await tick();return [before,entOf(x)]})();
   out.zones_errors=[err({players:[{entity:'media_player.spotify',zones:5}]}),err({players:[{entity:'media_player.spotify',zones:{}}]}),err({players:[{entity:'media_player.spotify',zones:{entities:['light.x']}}]}),err({players:[{entity:'media_player.spotify',zones:{filter:{include:['media_player.*_alexa'],exclude:[5]}}}]}),err({players:[{entity:'media_player.spotify',zones:{entities:['media_player.a'],mute:'yes'}}]}),err({players:[{entity:'media_player.spotify',zones:{entities:['media_player.a'],when:{entity:'sensor.x'}}}]}),err({players:[{entity:'media_player.spotify',zones:{filter:{include:'media_player.*_alexa'}}}]})];
   // height limits: at most half the card for the split, the margin on top of that, then the rows scroll
   {const zw=(x)=>x.shadowRoot.querySelector('.zw');
@@ -363,8 +383,8 @@ EVALUATE = """async()=>{
    const st=base({'media_player.spotify':S('paused',{}),'media_player.extra':S('idle',{})});
    const bx=mk({switcher:true,swipe:true,players:bp},st);await tick();
    const seq=[entOf(bx)];
-   drag(grab(bx),-120);await tick();seq.push(entOf(bx));
-   drag(grab(bx),-120);await tick();seq.push(entOf(bx));
+   await drag(grab(bx),-120);await tick();seq.push(entOf(bx));
+   await drag(grab(bx),-120);await tick();seq.push(entOf(bx));
    bx.shadowRoot.querySelector('.more').hidden;
    upd(bx,{'media_player.spotify':S('paused',{}),'media_player.extra':S('playing',{})});await tick();seq.push(entOf(bx));
    out.bottom_player=[seq];
@@ -415,9 +435,9 @@ EVALUATE = """async()=>{
   // ---- conditional swipe and the switch button
   const btn=(x)=>{const b=x.shadowRoot.querySelector('.more');return [b.hidden,b.dataset.act]};
   const cOn=mk({swipe:'(min-width: 1px)',players:swPl});await tick();
-  drag(grab(cOn),-120);await tick();out.cswipe_on=entOf(cOn);
+  await drag(grab(cOn),-120);await tick();out.cswipe_on=entOf(cOn);
   const cOff=mk({swipe:'(max-width: 1px)',players:swPl});await tick();
-  drag(grab(cOff),-120);await tick();out.cswipe_off=[entOf(cOff),cs(cOff.shadowRoot.querySelector('ha-card'),'touchAction')];
+  await drag(grab(cOff),-120);await tick();out.cswipe_off=[entOf(cOff),cs(cOff.shadowRoot.querySelector('ha-card'),'touchAction')];
   out.sw_btn_swipe_true=btn(mk({switcher:true,swipe:true,players:swPl}));
   out.sw_btn_swipe_false=btn(mk({switcher:true,players:swPl}));
   out.sw_btn_swipe_matches=btn(mk({switcher:true,swipe:'(min-width: 1px)',players:swPl}));
@@ -430,7 +450,7 @@ EVALUATE = """async()=>{
    const a=btn(dy);dy.shadowRoot.querySelector('.more').click();await tick();const opened=!mn(dy).hidden;
    flag=true;ls.forEach(f=>f());await tick();
    const b=btn(dy);const closed=mn(dy).hidden;const ta=cs(dy.shadowRoot.querySelector('ha-card'),'touchAction');
-   drag(grab(dy),-120);await tick();const moved=entOf(dy);
+   await drag(grab(dy),-120);await tick();const moved=entOf(dy);
    flag=false;ls.forEach(f=>f());await tick();
    const c=btn(dy);const ta2=cs(dy.shadowRoot.querySelector('ha-card'),'touchAction');
    out.cswipe_live=[a,opened,b,closed,ta,moved,c,ta2];
@@ -765,6 +785,11 @@ async def main():
     t("swipe: starts on the first player", o["swipe_start"], "media_player.appletv")
     t("swipe: left goes to the next player", [o["swipe_left_1"], o["swipe_left_2"]], ["media_player.spotify", "media_player.alexa"])
     t("swipe: wraps around in both directions", [o["swipe_wraps_forward"], o["swipe_wraps_back"], o["swipe_right"]], ["media_player.appletv", "media_player.alexa", "media_player.spotify"])
+    t("swipe: the card follows the finger while it is down, damped, and fades", o["swipe_follows"], ["translateX(-60px)", True, "media_player.appletv"])
+    t("swipe: letting go far enough slides the card out, then the next player in", o["swipe_commit"], ["translateX(-84px)", [True, "media_player.appletv"], "media_player.spotify", "", "", "1", 0])
+    t("swipe: letting go too early springs the card back", o["swipe_springs_back"], ["translateX(-18px)", "", "", "media_player.appletv"])
+    t("swipe: a cancelled drag springs back too", o["swipe_cancel"], [True, "", "media_player.appletv"])
+    t("swipe: a drag on a button or a vertical drag does not move the card", [o["swipe_no_follow_on_button"], o["swipe_no_follow_vertical"]], ["", ""])
     t("swipe: a short drag does nothing", o["swipe_too_short"], ["media_player.spotify", "media_player.spotify"])
     t("swipe: a mostly vertical or diagonal drag does nothing", [o["swipe_vertical"], o["swipe_diagonal"]], [["media_player.spotify", "media_player.spotify"], ["media_player.spotify", "media_player.spotify"]])
     t("swipe: a drag that starts on a button does nothing", [o["swipe_from_button"], o["swipe_from_card_button"]], [["media_player.spotify", "media_player.spotify"], ["media_player.spotify", "media_player.spotify"]])

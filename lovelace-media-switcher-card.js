@@ -363,7 +363,9 @@ class MediaSwitcherCard extends HTMLElement {
     this.shadowRoot.addEventListener("pointermove", (e) => this._swipeMove(e));
     this.shadowRoot.addEventListener("pointerup", (e) => this._swipeEnd(e));
     this.shadowRoot.addEventListener("pointercancel", () => {
+      const was = this._drag && this._drag.horizontal;
       this._drag = null;
+      if (was) this._settle();
     });
     this.shadowRoot.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && this._menuOpen) this._closeMenu();
@@ -1043,8 +1045,58 @@ class MediaSwitcherCard extends HTMLElement {
     const dy = e.clientY - d.y;
     if (!d.horizontal) {
       if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) this._drag = null;
-      else if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.5) d.horizontal = true;
+      else if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+        d.horizontal = true;
+        try {
+          this._card.setPointerCapture(e.pointerId);
+        } catch (err) {
+          /* the drag still works without capture */
+        }
+      }
     }
+    if (d.horizontal) this._dragVisual(dx);
+  }
+
+  // While you drag, the card follows your finger (a little damped) and fades.
+  _dragVisual(dx) {
+    const card = this._card;
+    if (!card) return;
+    const w = card.getBoundingClientRect().width || 1;
+    card.style.transform = `translateX(${Math.round(dx * 0.6)}px)`;
+    card.style.opacity = String(1 - Math.min(Math.abs(dx) / w, 1) * 0.5);
+  }
+
+  _motionOk() {
+    return Boolean(this._card && this._card.animate && !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches));
+  }
+
+  /* A drag that is let go early springs back. */
+  _settle() {
+    const card = this._card;
+    if (!card) return;
+    const from = { transform: card.style.transform || "none", opacity: card.style.opacity || "1" };
+    card.style.transform = "";
+    card.style.opacity = "";
+    if (from.transform !== "none" && this._motionOk()) card.animate([from, { transform: "none", opacity: "1" }], { duration: 160, easing: "ease-out" });
+  }
+
+  /* A drag that is let go far enough carries on out of view, then the next player slides in. */
+  _commit(dir) {
+    const card = this._card;
+    if (!card) return;
+    const from = { transform: card.style.transform || "none", opacity: card.style.opacity || "1" };
+    card.style.transform = "";
+    card.style.opacity = "";
+    if (!this._motionOk()) {
+      this._step(dir);
+      return;
+    }
+    const out = card.animate([from, { transform: `translateX(${dir > 0 ? -40 : 40}px)`, opacity: "0" }], { duration: 110, easing: "ease-in", fill: "forwards" });
+    const done = () => {
+      out.cancel();
+      this._step(dir);
+    };
+    out.finished.then(done, done);
   }
 
   _swipeEnd(e) {
@@ -1053,12 +1105,15 @@ class MediaSwitcherCard extends HTMLElement {
     if (!d || d.id !== e.pointerId || !d.horizontal) return;
     const dx = e.clientX - d.x;
     const min = Math.max(40, (this._card ? this._card.getBoundingClientRect().width : 0) * 0.12);
-    if (Math.abs(dx) < min) return;
+    if (Math.abs(dx) < min) {
+      this._settle();
+      return;
+    }
     this._swiped = true;
     setTimeout(() => {
       this._swiped = false;
     }, 400);
-    this._step(dx < 0 ? 1 : -1);
+    this._commit(dx < 0 ? 1 : -1);
   }
 
   // ----------------------------------------------------------------- actions
