@@ -543,13 +543,14 @@ class MediaSwitcherCard extends HTMLElement {
         .zs{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.85em;color:var(--secondary-text-color);text-transform:capitalize}
         .zv{flex:1 1 80px;min-width:60px;margin:0 4px;accent-color:var(--primary-color);cursor:pointer}
         .zr .ib{width:36px;height:36px;flex:none}
+        .wrap{position:relative}
         .dots{position:absolute;top:100%;left:0;right:0;height:14px;display:flex;justify-content:center;align-items:center;gap:2px}
         .dots[hidden]{display:none}
         .dot{all:unset;box-sizing:border-box;width:14px;height:14px;display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
         .dot::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--msc-text);opacity:.3;transition:opacity .2s}
         .dot.on::after{opacity:.9}
       </style>
-      <ha-card>
+      <div class="wrap"><ha-card>
         <div class="art none"><div class="img"></div></div>
         <div class="inner"></div>
         <div class="ui" hidden>
@@ -563,8 +564,8 @@ class MediaSwitcherCard extends HTMLElement {
         </div>
         <div class="zones" hidden><div class="zw"><div class="zin"></div></div></div>
       </ha-card>
-      <div class="menu" role="menu" hidden></div>
-      <div class="dots" hidden></div>`;
+      <div class="dots" hidden></div></div>
+      <div class="menu" role="menu" hidden></div>`;
     this._zonesKey = null;
     this._zonesInit = false;
     clearTimeout(this._zhide);

@@ -302,6 +302,9 @@ EVALUATE = """async()=>{
   out.dots_markup=[dd.hidden,dd.children.length,[...dd.children].map(d=>d.classList.contains('on'))];
   {const r=dc.getBoundingClientRect(),h=dt.getBoundingClientRect(),r2=dd.getBoundingClientRect();out.dots_below=[Math.round(r.height),Math.round(h.height),Math.round(r2.top-r.bottom),Math.round(r2.height)>0]}
   dd.children[2].click();await tick();
+  dt.style.height='400px';await tick(50);
+  out.dots_stretched=[Math.round(dd.getBoundingClientRect().top-dc.getBoundingClientRect().bottom),Math.round(dc.getBoundingClientRect().height)];
+  dt.style.height='';
   out.dots_click=[entOf(dt),[...dd.children].map(d=>d.classList.contains('on')),Math.round(dc.getBoundingClientRect().height)];
   const dOff=mk({players:swPl});await tick();
   out.dots_off=[dOff.shadowRoot.querySelector('.dots').hidden];
@@ -864,6 +867,7 @@ async def main():
     t("swipe: only true, false or a media query", o["swipe_bad"], ["media-switcher-card: 'swipe' must be true, false or a CSS media query such as \"(pointer: coarse)\".", "media-switcher-card: 'swipe' must be true, false or a CSS media query such as \"(pointer: coarse)\".", "no error"])
     t("dots: one per player, the current one marked", o["dots_markup"], [False, 3, [True, False, False]])
     t("dots: they sit below the card and do not change its size", o["dots_below"], [200, 200, 0, True])
+    t("dots: stay just below the card even when the host is stretched taller", o["dots_stretched"], [0, 200])
     t("dots: tapping a dot picks that player and the card keeps its size", o["dots_click"], ["media_player.alexa", [False, False, True], 200])
     t("dots: off by default", o["dots_off"], [True])
     t("switcher: stays when a player hides more_info", o["sw_ignores_more_info"], False)
