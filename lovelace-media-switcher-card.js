@@ -45,6 +45,8 @@
 //   swipe: false               # swipe sideways to change player (wraps around); true, or a CSS media query
 //                              # such as "(pointer: coarse)" to swipe only where it matches. While swipe is
 //                              # active the switch button is hidden
+//   swipe_direction: both      # both, left (finger moves left: the next player) or right (the previous one)
+//   conditions: []             # [{condition: screen, min_width / max_width / media_query, options: {swipe, swipe_direction}}]
 //   dots: false                # one dot per player just below the card (the card's own size does not change)
 //   width / height             # px or a CSS length; a height clips, never scrolls
 //   margin                     # px or 1-4 lengths, negatives allowed: `0 -16px 0 0` bleeds 16px to the right
@@ -253,6 +255,45 @@ function normalizeSwipe(v) {
   throw new Error("media-switcher-card: 'swipe' must be true, false or a CSS media query such as \"(pointer: coarse)\".");
 }
 
+const SWIPE_DIRECTIONS = ["both", "left", "right"];
+
+function normalizeDirection(v, where) {
+  if (v === undefined || v === null) return "both";
+  if (!SWIPE_DIRECTIONS.includes(v)) throw new Error(`media-switcher-card: ${where}'swipe_direction' must be one of ${SWIPE_DIRECTIONS.join(", ")}.`);
+  return v;
+}
+
+function swipeLength(v, where, key) {
+  if (typeof v === "number" && isFinite(v)) return `${v}px`;
+  if (typeof v === "string" && /^\s*\d+(\.\d+)?\s*(px|em|rem)?\s*$/.test(v)) return /[a-z]/i.test(v) ? v.trim() : `${v.trim()}px`;
+  throw new Error(`media-switcher-card: ${where}: '${key}' must be a number of pixels or a CSS length.`);
+}
+
+// `conditions`: [{condition: screen, min_width / max_width / media_query, options: {swipe, swipe_direction}}]
+function normalizeConditions2(raw) {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) throw new Error("media-switcher-card: 'conditions' must be a list.");
+  return raw.map((c, i) => {
+    const where = `Condition ${i + 1}`;
+    if (!c || typeof c !== "object" || Array.isArray(c) || c.condition !== "screen") throw new Error(`media-switcher-card: ${where} needs 'condition: screen'.`);
+    const parts = [];
+    for (const k of ["min_width", "max_width"]) {
+      if (c[k] !== undefined && c[k] !== null) parts.push(`(${k.replace("_", "-")}: ${swipeLength(c[k], where, k)})`);
+    }
+    if (c.media_query) parts.push(String(c.media_query));
+    if (!parts.length) throw new Error(`media-switcher-card: ${where} needs 'min_width', 'max_width' or 'media_query'.`);
+    const o = c.options;
+    if (!o || typeof o !== "object" || Array.isArray(o) || !Object.keys(o).length) throw new Error(`media-switcher-card: ${where} needs 'options'.`);
+    const options = {};
+    for (const k of Object.keys(o)) {
+      if (k === "swipe") options.swipe = normalizeSwipe(o.swipe);
+      else if (k === "swipe_direction") options.swipe_direction = normalizeDirection(o.swipe_direction, `${where}: `);
+      else throw new Error(`media-switcher-card: ${where}: '${k}' cannot be set by a condition (options: swipe, swipe_direction).`);
+    }
+    return { query: parts.join(" and "), options };
+  });
+}
+
 function normalize(config) {
   if (!config || typeof config !== "object") throw new Error("media-switcher-card: invalid configuration.");
   if (!Array.isArray(config.players) || !config.players.length) {
@@ -274,6 +315,8 @@ function normalize(config) {
     transparent: config.transparent === true,
     switcher: config.switcher === true,
     swipe: normalizeSwipe(config.swipe),
+    swipe_direction: normalizeDirection(config.swipe_direction, ""),
+    conditions: normalizeConditions2(config.conditions),
     dots: config.dots === true,
     width: cssSize(config.width, "width"),
     height: cssSize(config.height, "height"),
@@ -1007,35 +1050,64 @@ class MediaSwitcherCard extends HTMLElement {
   }
 
   // ------------------------------------------------------------------ swipe
-  _swipeOn() {
-    const sw = this._config && this._config.swipe;
-    if (!sw || this._config.players.length < 2) return false;
-    if (sw === true) return true;
+  _queryMatches(q) {
     try {
-      return !!(window.matchMedia && window.matchMedia(sw).matches);
+      return !!(window.matchMedia && window.matchMedia(q).matches);
     } catch (e) {
       return false;
     }
   }
 
+  // The swipe settings now: the card's own, changed by every condition that holds, in order.
+  _swipeState() {
+    const c = this._config;
+    const st = { swipe: c.swipe, direction: c.swipe_direction };
+    for (const cond of c.conditions || []) {
+      if (!this._queryMatches(cond.query)) continue;
+      if (cond.options.swipe !== undefined) st.swipe = cond.options.swipe;
+      if (cond.options.swipe_direction !== undefined) st.direction = cond.options.swipe_direction;
+    }
+    return st;
+  }
+
+  _swipeOn() {
+    if (!this._config || this._config.players.length < 2) return false;
+    const sw = this._swipeState().swipe;
+    if (!sw) return false;
+    return sw === true ? true : this._queryMatches(sw);
+  }
+
+  // The swipe sizes and media queries in the config, followed live.
   _watchSwipe() {
     this._unwatchSwipe();
-    const sw = this._config && this._config.swipe;
-    if (typeof sw !== "string" || !window.matchMedia) return;
-    try {
-      this._mql = window.matchMedia(sw);
-      this._onMql = () => {
-        if (this._config) this._sync();
-      };
-      this._mql.addEventListener("change", this._onMql);
-    } catch (e) {
-      this._mql = null;
+    const c = this._config;
+    if (!c || !window.matchMedia) return;
+    const queries = new Set((c.conditions || []).map((x) => x.query));
+    for (const sw of [c.swipe, ...(c.conditions || []).map((x) => x.options.swipe)]) if (typeof sw === "string") queries.add(sw);
+    this._mqls = [];
+    this._onMql = () => {
+      if (this._config) this._sync();
+    };
+    for (const q of queries) {
+      try {
+        const m = window.matchMedia(q);
+        m.addEventListener("change", this._onMql);
+        this._mqls.push(m);
+      } catch (e) {
+        /* a bad query never matches */
+      }
     }
   }
 
   _unwatchSwipe() {
-    if (this._mql && this._onMql) this._mql.removeEventListener("change", this._onMql);
-    this._mql = null;
+    for (const m of this._mqls || []) m.removeEventListener("change", this._onMql);
+    this._mqls = [];
+  }
+
+  // Whether a drag of dx pixels goes the way the swipe direction allows.
+  _swipeAllowed(dx) {
+    const d = this._swipeState().direction;
+    return d === "both" || (d === "left" && dx < 0) || (d === "right" && dx > 0);
   }
 
   _zoneVolume(e) {
@@ -1097,7 +1169,7 @@ class MediaSwitcherCard extends HTMLElement {
         }
       }
     }
-    if (d.horizontal) this._dragVisual(dx);
+    if (d.horizontal) this._dragVisual(this._swipeAllowed(dx) ? dx : 0);
   }
 
   // While you drag, the card follows your finger one to one, clipped at its own sides.
@@ -1159,7 +1231,7 @@ class MediaSwitcherCard extends HTMLElement {
     if (!d || d.id !== e.pointerId || !d.horizontal) return;
     const dx = e.clientX - d.x;
     const min = Math.max(40, (this._card ? this._card.getBoundingClientRect().width : 0) * 0.12);
-    if (Math.abs(dx) < min) {
+    if (Math.abs(dx) < min || !this._swipeAllowed(dx)) {
       this._settle();
       return;
     }
@@ -1240,6 +1312,7 @@ const CARD_SCHEMA = [
   group("behavior", "Behavior", "mdi:tune-variant", [
     { name: "switcher", selector: { boolean: {} } },
     { name: "swipe", selector: { boolean: {} } },
+    { name: "swipe_direction", selector: { select: { mode: "dropdown", options: [{ value: "both", label: "Both ways" }, { value: "left", label: "Left only (next player)" }, { value: "right", label: "Right only (previous player)" }] } } },
     { name: "dots", selector: { boolean: {} } },
   ]),
   group("appearance", "Appearance", "mdi:palette-outline", [
@@ -1255,6 +1328,20 @@ const PLAYER_SCHEMA = [
   { name: "icon", selector: { icon: {} } },
   group("display", "Display", "mdi:monitor", OPTION_SCHEMA),
 ];
+const COND_SCHEMA = [
+  { name: "min_width", selector: { text: {} } },
+  { name: "max_width", selector: { text: {} } },
+  { name: "media_query", selector: { text: {} } },
+  { name: "swipe", selector: { select: { mode: "dropdown", options: [DEFAULT_OPT, { value: "true", label: "On" }, { value: "false", label: "Off" }] } } },
+  { name: "swipe_direction", selector: { select: { mode: "dropdown", options: [DEFAULT_OPT, { value: "both", label: "Both ways" }, { value: "left", label: "Left only (next player)" }, { value: "right", label: "Right only (previous player)" }] } } },
+];
+const COND_HELP = {
+  min_width: "Pixels or a CSS length, for example 768.",
+  max_width: "Pixels or a CSS length, for example 767.",
+  media_query: "For example (orientation: portrait). Combined with the widths.",
+  swipe: "Default keeps the card's setting.",
+  swipe_direction: "Default keeps the card's setting.",
+};
 const ZONE_SCHEMA = [
   { name: "entities", selector: { entity: { domain: "media_player", multiple: true } } },
   { type: "grid", name: "", schema: [{ name: "mute", selector: { boolean: {} } }, { name: "power", selector: { boolean: {} } }] },
@@ -1276,6 +1363,10 @@ const LABELS = {
   switcher: "Player switcher (replaces the three dots)",
   swipe: "Swipe sideways to change player",
   dots: "Dots below the card (one per player)",
+  swipe_direction: "Swipe direction",
+  min_width: "Screen at least this wide",
+  max_width: "Screen at most this wide",
+  media_query: "Or a media query",
   state_not: "State is not",
   state: "State is",
   attribute: "Attribute (instead of the state)",
@@ -1290,6 +1381,7 @@ const LABELS = {
 const HELP = {
   switcher: "A menu to pick the player by hand.",
   swipe: "Swipe sideways to change player. For a phone only, write a media query in YAML.",
+  swipe_direction: "Which way a swipe works. Left means the finger moves left.",
   dots: "Leave room under the card with a margin.",
   width: "Pixels or a CSS length.",
   height: "Pixels or a CSS length. The card clips and never scrolls.",
@@ -1412,6 +1504,9 @@ class MediaSwitcherCardEditor extends HTMLElement {
       <ha-expansion-panel class="defpanel" outlined header="Defaults for every player">
         <div class="inner"><p>Used by every player that does not set its own.</p><ha-form class="defaults"></ha-form></div>
       </ha-expansion-panel>
+      <ha-expansion-panel class="condpanel" outlined header="Conditions">
+        <div class="inner"><p>Change the swipe settings while the screen matches, for example swipe both ways on a phone and only right on a desktop. Later conditions win. Each needs a width or a media query and an option.</p><div class="condlist"></div><div class="bar"><button class="addcond">Add a condition</button></div></div>
+      </ha-expansion-panel>
       <p>The first player whose rules match is shown. A player without rules is the fallback.</p>
       <div class="tabs"></div>
       <div class="toolbar"></div>
@@ -1425,8 +1520,13 @@ class MediaSwitcherCardEditor extends HTMLElement {
       e.stopPropagation();
       const next = clean({ ...e.detail.value });
       if (this._config.players !== undefined) next.players = this._config.players;
+      if (next.swipe_direction === "both") delete next.swipe_direction;
       if (this._config.defaults !== undefined) next.defaults = this._config.defaults;
+      if (this._config.conditions !== undefined) next.conditions = this._config.conditions;
       this._emit(next);
+    });
+    this.querySelector(".addcond").addEventListener("click", () => {
+      this._setConds([...this._condList(), { condition: "screen", max_width: 767, options: { swipe_direction: "both" } }]);
     });
     const defaults = this.querySelector("ha-form.defaults");
     defaults.computeLabel = label;
@@ -1437,6 +1537,92 @@ class MediaSwitcherCardEditor extends HTMLElement {
       const d = clean(fromForm(e.detail.value, this._config.defaults || {}));
       const { defaults: _d, ...rest } = this._config;
       this._emit(Object.keys(d).length ? { ...rest, defaults: d } : rest);
+    });
+  }
+
+  /* ---- screen conditions for the swipe settings ---- */
+  _condList() {
+    return Array.isArray(this._config.conditions) ? this._config.conditions : [];
+  }
+
+  _setConds(list) {
+    const { conditions: _c, ...rest } = this._config;
+    this._emit(list.length ? { ...rest, conditions: list } : rest);
+    this._refresh();
+  }
+
+  _condData(c) {
+    const o = c.options && typeof c.options === "object" ? c.options : {};
+    const str = (v) => (v === undefined || v === null ? "" : String(v));
+    return {
+      min_width: str(c.min_width),
+      max_width: str(c.max_width),
+      media_query: str(c.media_query),
+      swipe: o.swipe === true ? "true" : o.swipe === false ? "false" : "default",
+      swipe_direction: typeof o.swipe_direction === "string" ? o.swipe_direction : "default",
+    };
+  }
+
+  /* A field that was not touched keeps the value as written. */
+  _condMerge(orig, value) {
+    const was = this._condData(orig);
+    const out = { ...orig, condition: "screen" };
+    const opts = { ...(orig.options && typeof orig.options === "object" ? orig.options : {}) };
+    for (const k of ["min_width", "max_width", "media_query"]) {
+      if (value[k] === was[k]) continue;
+      const t = String(value[k] === undefined || value[k] === null ? "" : value[k]).trim();
+      if (t === "") delete out[k];
+      else out[k] = k !== "media_query" && /^\d+(\.\d+)?$/.test(t) ? Number(t) : t;
+    }
+    if (value.swipe !== was.swipe) {
+      if (value.swipe === "true") opts.swipe = true;
+      else if (value.swipe === "false") opts.swipe = false;
+      else delete opts.swipe;
+    }
+    if (value.swipe_direction !== was.swipe_direction) {
+      if (value.swipe_direction === "default" || !value.swipe_direction) delete opts.swipe_direction;
+      else opts.swipe_direction = value.swipe_direction;
+    }
+    out.options = opts;
+    return out;
+  }
+
+  _renderConds() {
+    const list = this._condList();
+    const box = this.querySelector(".condlist");
+    if (this._condSig !== list.length) {
+      this._condSig = list.length;
+      box.innerHTML = "";
+      list.forEach((_, r) => {
+        const b = document.createElement("div");
+        b.className = "rule condbox";
+        const f = document.createElement("ha-form");
+        f.computeLabel = label;
+        f.computeHelper = (sc) => COND_HELP[sc.name];
+        f.schema = COND_SCHEMA;
+        f.addEventListener("value-changed", (e) => {
+          e.stopPropagation();
+          const cur = this._condList().slice();
+          if (!cur[r] || !e.detail || !e.detail.value) return;
+          cur[r] = this._condMerge(cur[r], e.detail.value);
+          this._config = { ...this._config, conditions: cur };
+          this._emit(this._config);
+        });
+        const rm = document.createElement("button");
+        rm.className = "rmcond";
+        rm.textContent = "Remove this condition";
+        rm.addEventListener("click", () => {
+          const cur = this._condList().slice();
+          cur.splice(r, 1);
+          this._setConds(cur);
+        });
+        b.append(f, rm);
+        box.appendChild(b);
+      });
+    }
+    [...box.querySelectorAll("ha-form")].forEach((f, r) => {
+      f.data = this._condData(list[r] || {});
+      if (this._hass) f.hass = this._hass;
     });
   }
 
@@ -1532,9 +1718,10 @@ class MediaSwitcherCardEditor extends HTMLElement {
   }
 
   _refresh() {
-    const { players, defaults, ...rest } = this._config;
+    const { players, defaults, conditions, ...rest } = this._config;
     const card = this.querySelector("ha-form.card");
-    card.data = rest;
+    card.data = { ...rest, swipe_direction: rest.swipe_direction || "both" };
+    this._renderConds();
     const dform = this.querySelector("ha-form.defaults");
     dform.data = toForm(defaults || {});
     if (this._hass) {

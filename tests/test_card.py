@@ -476,6 +476,38 @@ EVALUATE = """async()=>{
    wrap.appendChild(dy);out.cswipe_rewatched=[ls.length];
    dy.setConfig({players:swPl});out.cswipe_unwatched_on_config=[ls.length];
    window.matchMedia=real}
+  // swipe direction, and conditions that change it
+  {const f1=mk({swipe:true,swipe_direction:'left',players:swPl});await tick();
+   await drag(grab(f1),120);out.dir_left_blocks_right=entOf(f1);
+   const el=grab(f1);ptr(el,'pointerdown',200,100);ptr(el,'pointermove',260,100);ptr(el,'pointermove',320,100);const blockedFollow=f1.shadowRoot.querySelector('ha-card').style.transform;ptr(el,'pointerup',320,100);await tick(260);
+   out.dir_blocked_no_follow=[blockedFollow,entOf(f1)];
+   await drag(grab(f1),-120);out.dir_left_allows_left=entOf(f1);
+   const f2=mk({swipe:true,swipe_direction:'right',players:swPl});await tick();
+   await drag(grab(f2),-120);const noLeft=entOf(f2);await drag(grab(f2),120);out.dir_right=[noLeft,entOf(f2)];
+   const f3=mk({swipe:true,players:swPl});await tick();await drag(grab(f3),120);const r=entOf(f3);await drag(grab(f3),-120);out.dir_both_default=[r,entOf(f3)];
+   out.dir_bad=[err({swipe_direction:'up',players:swPl}),err({conditions:[{condition:'screen',max_width:767,options:{swipe_direction:'x'}}],players:swPl})];f1.remove();f2.remove();f3.remove()}
+  {const real=window.matchMedia;const flags={'(max-width: 767px)':true,'(min-width: 768px)':false,'(test-query)':false};let ls=[];
+   window.matchMedia=(q)=>q in flags?{get matches(){return flags[q]},addEventListener:(t,f)=>ls.push(f),removeEventListener:(t,f)=>{ls=ls.filter(x=>x!==f)}}:real.call(window,q);
+   const cfg={swipe:true,players:swPl,conditions:[{condition:'screen',max_width:767,options:{swipe_direction:'both'}},{condition:'screen',min_width:768,options:{swipe_direction:'right'}}]};
+   const c=mk(cfg);await tick();
+   await drag(grab(c),-120);const phoneLeft=entOf(c);
+   flags['(max-width: 767px)']=false;flags['(min-width: 768px)']=true;ls.forEach(f=>f());await tick();
+   await drag(grab(c),-120);const wideLeft=entOf(c);await drag(grab(c),120);const wideRight=entOf(c);
+   out.cond_direction=[phoneLeft,wideLeft,wideRight];
+   out.cond_listeners=ls.length;
+   out.cond_listeners_card=ls.length;
+   {const n0=ls.length;const q=mk({players:swPl,conditions:[{condition:'screen',min_width:768,options:{swipe:'(test-query)'}}]});await tick();out.cond_listeners_option=ls.length-n0;q.remove()}
+   const off=mk({swipe:true,players:swPl,conditions:[{condition:'screen',min_width:768,options:{swipe:false}}]});await tick();
+   await drag(grab(off),-120);out.cond_swipe_off=entOf(off);
+   const on=mk({players:swPl,conditions:[{condition:'screen',min_width:768,options:{swipe:true}}]});await tick();
+   await drag(grab(on),-120);out.cond_swipe_on=entOf(on);
+   const later=mk({swipe:true,swipe_direction:'left',players:swPl,conditions:[{condition:'screen',min_width:768,options:{swipe_direction:'right'}},{condition:'screen',min_width:768,options:{swipe_direction:'both'}}]});await tick();
+   await drag(grab(later),-120);const l1=entOf(later);await drag(grab(later),120);out.cond_later_wins=[l1,entOf(later)];
+   const mq=mk({swipe:true,players:swPl,conditions:[{condition:'screen',media_query:'(min-width: 768px)',max_width:'900px',options:{swipe_direction:'left'}}]});
+   out.cond_query=mq._config.conditions[0].query;
+   c.remove();off.remove();on.remove();later.remove();mq.remove();out.cond_unwatched=ls.length;
+   out.cond_bad=[err({conditions:{},players:swPl}),err({conditions:[{condition:'state',options:{swipe:true}}],players:swPl}),err({conditions:[{condition:'screen',options:{swipe:true}}],players:swPl}),err({conditions:[{condition:'screen',max_width:'x',options:{swipe:true}}],players:swPl}),err({conditions:[{condition:'screen',max_width:5}],players:swPl}),err({conditions:[{condition:'screen',max_width:5,options:{width:5}}],players:swPl}),err({conditions:[{condition:'screen',max_width:5,options:{swipe:3}}],players:swPl})];
+   window.matchMedia=real}
   out.swipe_bad=[err({swipe:3,players:swPl}),err({swipe:'',players:swPl}),err({swipe:'(pointer: coarse)',players:swPl})];
   const sx2=mk({switcher:true,players:[{entity:'media_player.appletv',more_info:false},{entity:'media_player.alexa'}]},base({'media_player.appletv':S('playing',{supported_features:FEAT.SELECT_SOURCE,source_list:['Plex','TV'],source:'Plex'})}));await tick();
   out.sw_ignores_more_info=sx2.shadowRoot.querySelector('.more').hidden;
@@ -680,6 +712,19 @@ EVALUATE = """async()=>{
   out.ed_rebuilds_on_rule_count=(()=>{const m=mkEd(base2);m.ed.setConfig({...base2,players:[{...base2.players[0],when:[{state_not:'off'},{state:'on'}]},...base2.players.slice(1)]});return m.rules().length})();
   out.ed_string_players=(()=>{const m=mkEd({players:['media_player.a','media_player.b']});m.tab(1).click();return [m.tabs().length,m.pf().data.entity]})();
   out.ed_stub=(()=>{const m=mkEd(undefined);return [m.tabs().length,m.card.data,!!m.pf()]})();
+  out.ed_swipe_dir=(()=>{const m=mkEd({swipe:true,players:[{entity:'media_player.a'}]});const d0=m.card.data.swipe_direction;chg(m.card,{...m.card.data,swipe_direction:'left'});const a=m.got.at(-1).swipe_direction;chg(m.card,{...m.card.data,swipe_direction:'both'});return [d0,a,'swipe_direction' in m.got.at(-1),m.card.computeHelper({name:'swipe_direction'}),m.card.computeLabel({name:'swipe_direction'})]})();
+  out.ed_conds=(()=>{const cfg={type:'custom:media-switcher-card',swipe:true,conditions:[{condition:'screen',max_width:767,options:{swipe_direction:'both'}},{condition:'screen',min_width:null,media_query:'(pointer: coarse)',options:{swipe:'(pointer: coarse)',swipe_direction:'right'}}],players:[{entity:'media_player.a'}]};
+   const m=mkEd(cfg);const cf=(i)=>m.ed.querySelectorAll('.condlist .condbox ha-form')[i];const out={};
+   out.n=m.ed.querySelectorAll('.condlist .condbox').length;out.d0=cf(0).data;out.d1=cf(1).data;out.fields=names(cf(0).schema);
+   chg(cf(0),{...cf(0).data,swipe_direction:'right',swipe:'true',max_width:'600'});out.e0=m.got.at(-1).conditions[0];
+   chg(cf(1),{...cf(1).data,max_width:'900px'});out.e1=m.got.at(-1).conditions[1];
+   m.ed.setConfig(m.got.at(-1));chg(cf(0),{...cf(0).data,swipe:'default'});out.e2=m.got.at(-1).conditions[0];
+   chg(m.card,{...m.card.data,dots:true});out.keptByCard=m.got.at(-1).conditions.length;
+   chg(m.pf(),{...m.pf().data,name:'X'});out.keptByPlayer=m.got.at(-1).conditions.length;
+   m.ed.querySelector('.addcond').click();out.added=[m.got.at(-1).conditions.length,m.got.at(-1).conditions[2],m.ed.querySelectorAll('.condlist .condbox').length,err(m.got.at(-1))];
+   m.ed.querySelectorAll('.rmcond')[2].click();m.ed.querySelectorAll('.rmcond')[1].click();m.ed.querySelectorAll('.rmcond')[0].click();out.removed=['conditions' in m.got.at(-1),m.ed.querySelectorAll('.condlist .condbox').length];
+   const m2=mkEd({players:[{entity:'media_player.a'}]});m2.ed.querySelector('.addcond').click();out.fromEmpty=m2.got.at(-1).conditions;
+   return out})();
   out.ed_registered=!!customElements.get('media-switcher-card-editor');
   out.ed_via_card=customElements.get('media-switcher-card').getConfigElement().localName;
   out.ed_preview=(window.customCards.find(c=>c.type==='media-switcher-card')||{}).preview;
@@ -878,6 +923,19 @@ async def main():
     t("swipe: a single player has no swipe, so the button stays; the three dots are not swipe's to hide", [o["sw_btn_single_player"], o["sw_btn_more_info_kept"]], [[False, "switch"], [False, "more"]])
     t("swipe: a query that starts or stops matching changes the button, the menu and the swiping live", o["cswipe_live"], [[False, "switch"], True, [True, "switch"], True, "pan-y", "media_player.spotify", [False, "switch"], "auto"])
     t("swipe: the query is watched while the card is on the page, and dropped when it is not", [o["cswipe_listeners"], o["cswipe_unwatched"], o["cswipe_rewatched"], o["cswipe_unwatched_on_config"]], [[1], [0], [1], [0]])
+    t("swipe direction: left blocks a swipe to the right", o["dir_left_blocks_right"], "media_player.appletv")
+    t("swipe direction: a blocked drag does not follow the finger", o["dir_blocked_no_follow"], ["translateX(0px)", "media_player.appletv"])
+    t("swipe direction: left allows a swipe to the left", o["dir_left_allows_left"], "media_player.spotify")
+    t("swipe direction: right blocks left and allows right", o["dir_right"], ["media_player.appletv", "media_player.alexa"])
+    t("swipe direction: both is the default", o["dir_both_default"], ["media_player.alexa", "media_player.appletv"])
+    t("swipe direction: bad values are reported", o["dir_bad"], ["media-switcher-card: 'swipe_direction' must be one of both, left, right.", "media-switcher-card: Condition 1: 'swipe_direction' must be one of both, left, right."])
+    t("swipe conditions: the direction follows the screen, live", o["cond_direction"], ["media_player.spotify", "media_player.spotify", "media_player.appletv"])
+    t("swipe conditions: every query is watched, and unwatched", [o["cond_listeners_card"], o["cond_listeners_option"], o["cond_unwatched"]], [2, 2, 0])
+    t("swipe conditions: a condition can turn swipe off", o["cond_swipe_off"], "media_player.appletv")
+    t("swipe conditions: a condition can turn swipe on", o["cond_swipe_on"], "media_player.spotify")
+    t("swipe conditions: later conditions win", o["cond_later_wins"], ["media_player.spotify", "media_player.appletv"])
+    t("swipe conditions: widths and a query are combined", o["cond_query"], "(max-width: 900px) and (min-width: 768px)")
+    t("swipe conditions: mistakes are reported", o["cond_bad"], ["media-switcher-card: 'conditions' must be a list.", "media-switcher-card: Condition 1 needs 'condition: screen'.", "media-switcher-card: Condition 1 needs 'min_width', 'max_width' or 'media_query'.", "media-switcher-card: Condition 1: 'max_width' must be a number of pixels or a CSS length.", "media-switcher-card: Condition 1 needs 'options'.", "media-switcher-card: Condition 1: 'width' cannot be set by a condition (options: swipe, swipe_direction).", "media-switcher-card: 'swipe' must be true, false or a CSS media query such as \"(pointer: coarse)\"."])
     t("swipe: only true, false or a media query", o["swipe_bad"], ["media-switcher-card: 'swipe' must be true, false or a CSS media query such as \"(pointer: coarse)\".", "media-switcher-card: 'swipe' must be true, false or a CSS media query such as \"(pointer: coarse)\".", "no error"])
     t("dots: one per player, the current one marked", o["dots_markup"], [False, 3, [True, False, False]])
     t("dots: they sit below the card and do not change its size", o["dots_below"], [200, 200, 0, True])
@@ -949,8 +1007,8 @@ async def main():
     t("error text", o["error_text"], "media-switcher-card: 'players' must be a list with at least one media player.")
     t("size error text", o["error_text_size"], "media-switcher-card: 'width' must be a number of pixels or a CSS length such as 120, \"50%\" or \"calc(100% - 20px)\".")
 
-    t("editor: card groups, defaults, tabs, player and zone forms", o["ed_structure"], [[["behavior","Behavior",True,["switcher","swipe","dots"]],["appearance","Appearance",True,["transparent","width","height","margin"]]],0,['artwork', 'scrim', 'power', 'source', 'volume', 'browse', 'more_info'],3,["entity","name","icon"]+['artwork', 'scrim', 'power', 'source', 'volume', 'browse', 'more_info'],["display"],1,["entity","attribute","state","state_not"],["entities","mute","power","duration","when","filter","name"],True])
-    t("editor: config values become form values", o["ed_form_data"], [{"entity": "media_player.a", "when": {"state_not": "off"}, "power": "hide", "artwork": "material", "source": "default", "volume": "default", "browse": "default", "more_info": "default"}, "default", "cover", {"attribute": "source", "state": ["X", "Y"]}, {"type": "custom:media-switcher-card"}])
+    t("editor: card groups, defaults, tabs, player and zone forms", o["ed_structure"], [[["behavior","Behavior",True,["switcher","swipe","swipe_direction","dots"]],["appearance","Appearance",True,["transparent","width","height","margin"]]],0,['artwork', 'scrim', 'power', 'source', 'volume', 'browse', 'more_info'],3,["entity","name","icon"]+['artwork', 'scrim', 'power', 'source', 'volume', 'browse', 'more_info'],["display"],1,["entity","attribute","state","state_not"],["entities","mute","power","duration","when","filter","name"],True])
+    t("editor: config values become form values", o["ed_form_data"], [{"entity": "media_player.a", "when": {"state_not": "off"}, "power": "hide", "artwork": "material", "source": "default", "volume": "default", "browse": "default", "more_info": "default"}, "default", "cover", {"attribute": "source", "state": ["X", "Y"]}, {"type": "custom:media-switcher-card", "swipe_direction": "both"}])
     t("editor: one tab per player, the first selected, a click shows another", o["ed_tabs"], [[["1","2","3"],0],2,"media_player.c",0,0])
     t("editor: more_info shows as hide, show or default", o["ed_more_info_form"], ["hide", "show", "default"])
     t("editor: select options", o["ed_selects"], [["default", "auto", "hide"], ["default", "show", "hide"], ["default", "none", "cover", "material", "full_cover"]])
@@ -984,7 +1042,15 @@ async def main():
     t("editor: an update keeps the forms and refreshes their data", o["ed_keeps_forms"], [True, True, "x"])
     t("editor: the panel rebuilds when a rule count changes", o["ed_rebuilds_on_rule_count"], 2)
     t("editor: plain entity ids are shown as players", o["ed_string_players"], [2, "media_player.b"])
-    t("editor: no config, no players", o["ed_stub"], [0, {}, False])
+    t("editor: no config, no players", o["ed_stub"], [0, {"swipe_direction": "both"}, False])
+    t("editor: swipe direction is a dropdown that defaults to both and is not stored as both", o["ed_swipe_dir"], ["both", "left", False, "Which way a swipe works. Left means the finger moves left.", "Swipe direction"])
+    t("editor: conditions show their screen and swipe settings", [o["ed_conds"]["n"], o["ed_conds"]["d0"], o["ed_conds"]["d1"], o["ed_conds"]["fields"]], [2, {"min_width": "", "max_width": "767", "media_query": "", "swipe": "default", "swipe_direction": "both"}, {"min_width": "", "max_width": "", "media_query": "(pointer: coarse)", "swipe": "default", "swipe_direction": "right"}, ["min_width", "max_width", "media_query", "swipe", "swipe_direction"]])
+    t("editor: a condition edit writes numbers and booleans", o["ed_conds"]["e0"], {"condition": "screen", "max_width": 600, "options": {"swipe_direction": "right", "swipe": True}})
+    t("editor: an untouched swipe media query and a null width are kept as written", o["ed_conds"]["e1"], {"condition": "screen", "min_width": None, "media_query": "(pointer: coarse)", "max_width": "900px", "options": {"swipe": "(pointer: coarse)", "swipe_direction": "right"}})
+    t("editor: Default removes an option", o["ed_conds"]["e2"], {"condition": "screen", "max_width": 600, "options": {"swipe_direction": "right"}})
+    t("editor: card and player changes keep the conditions", [o["ed_conds"]["keptByCard"], o["ed_conds"]["keptByPlayer"]], [2, 2])
+    t("editor: add a condition (valid for the card), then remove them all", [o["ed_conds"]["added"], o["ed_conds"]["removed"]], [[3, {"condition": "screen", "max_width": 767, "options": {"swipe_direction": "both"}}, 3, "no error"], [False, 0]])
+    t("editor: the first condition on an empty card", o["ed_conds"]["fromEmpty"], [{"condition": "screen", "max_width": 767, "options": {"swipe_direction": "both"}}])
     t("editor element comes from the card", [o["ed_registered"], o["ed_via_card"]], [True, "media-switcher-card-editor"])
     t("editor: the picker preview is on", o["ed_preview"], True)
     t("editor: what it emits is a valid card config", o["ed_emits_valid"], "no error")

@@ -103,17 +103,34 @@ Each entry under `players` takes these, and so does `defaults` for every player 
 | --- | --- | --- |
 | `switcher` | `false` | `true` replaces the three dots with a player menu. It lists every configured player (name, else friendly name, else entity id), marks the current one, and shows an `Automatic` item once you have picked one by hand. A pick holds until you choose `Automatic`, the card is reloaded, or a rule picks a different player than before (then the rules take over again). |
 | `swipe` | `false` | Swipe sideways on the card to go to the next or previous player (it wraps around). `true`, or a CSS media query such as `(pointer: coarse)` to swipe only where it matches (a phone or tablet, say). While swipe is active the `switcher` button is hidden; where it is not (the query does not match), the button is back. Drags that start on a button, a slider or the open menu are left alone, and vertical scrolling still works. The card follows your finger one to one while you drag (and springs back if you let go too early). Let go far enough and it slides out of its own box, then the next player slides in from the other side. Nothing fades, and the sliding is clipped at the card's own sides. A swipe is a manual pick, with the same rules as the menu. Needs two or more players. The visual editor has an on/off switch; write a media query in YAML. |
+| `swipe_direction` | `both` | Which way a swipe works: `both`, `left` (the finger moves left, to the next player) or `right` (the finger moves right, to the previous player). A drag the other way does nothing and the card does not follow the finger. |
+| `conditions` | none | Change `swipe` and `swipe_direction` while the screen matches (below). |
 | `dots` | `false` | One dot per player just below the card, the current one marked; tap a dot to pick that player. The dots are drawn outside the card, so its size does not change: leave room below it with `margin`. |
 | `transparent` | `false` | `true` removes the card background, shadow, border and backdrop filter. |
 | `margin` | none | A CSS margin on the whole card: pixels, or one to four lengths, negatives allowed. `0 -16px 0 0` makes the card bleed 16px to the right. |
 | `width` | | A number of pixels or a CSS length. Never wider than its container. |
 | `height` | | A number of pixels or a CSS length. The card clips and never scrolls. |
 
+### Swipe conditions
+
+`conditions` changes the swipe settings while a screen condition holds. Each needs `condition: screen`, at least one of `min_width`, `max_width` (pixels or a CSS length) and `media_query` (combined with `and`), and `options` with `swipe` and/or `swipe_direction`. Every condition that holds is applied in order, later ones win, and it follows the window live.
+
+```yaml
+swipe: true
+conditions:
+  - condition: screen
+    max_width: 767
+    options: { swipe_direction: both }
+  - condition: screen
+    min_width: 768
+    options: { swipe_direction: right }
+```
+
 Theme variable: `--media-switcher-card-scrim` is the gradient over `cover` and `full_cover` pictures (replaces the `scrim` option's gradient). `--media-switcher-card-menu-background` is the background of the source menu (default: `--primary-background-color`, so it stays solid when your card background is translucent).
 
 ## Visual editor
 
-Card options are in collapsible **Behavior** and **Appearance** groups, and **Defaults for every player** in a panel below. Each player is a numbered tab (the plus tab adds one; the toolbar moves it before or after, duplicates it or deletes it). A player tab has its entity, name and icon, a **Display** group, a **Rules** panel and a **Zones** panel. In Zones, `filter`, `name` and `when` are YAML fields; a zone needs `entities` or a `filter` with `include` before the card accepts it. The `swipe` media query is YAML only. The card shows a sample in the card picker.
+Card options are in collapsible **Behavior** and **Appearance** groups, and **Defaults for every player** in a panel below. Each player is a numbered tab (the plus tab adds one; the toolbar moves it before or after, duplicates it or deletes it). A player tab has its entity, name and icon, a **Display** group, a **Rules** panel and a **Zones** panel. In Zones, `filter`, `name` and `when` are YAML fields; a zone needs `entities` or a `filter` with `include` before the card accepts it. The `swipe` media query is YAML only. **Swipe direction** is a dropdown in Behavior, and a **Conditions** panel (below the defaults) has one box per swipe condition. The card shows a sample in the card picker.
 
 ## How it works, and what to expect
 
