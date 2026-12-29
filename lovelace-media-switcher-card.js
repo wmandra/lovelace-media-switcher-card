@@ -544,6 +544,7 @@ class MediaSwitcherCard extends HTMLElement {
         .zv{flex:1 1 80px;min-width:60px;margin:0 4px;accent-color:var(--primary-color);cursor:pointer}
         .zr .ib{width:36px;height:36px;flex:none}
         .wrap{position:relative}
+        .wrap.sliding{overflow-x:clip}
         .dots{position:absolute;top:100%;left:0;right:0;height:14px;display:flex;justify-content:center;align-items:center;gap:2px}
         .dots[hidden]{display:none}
         .dot{all:unset;box-sizing:border-box;width:14px;height:14px;display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -1054,11 +1055,12 @@ class MediaSwitcherCard extends HTMLElement {
     this.hass = this._hass;
     if (this._card && this._card.animate && !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) {
       // after a swipe the new player slides in from the side the old one left towards
-      const px = far ? Math.round(this._card.getBoundingClientRect().width * 0.5) : 28;
-      this._card.animate(
-        [{ transform: `translateX(${dir > 0 ? px : -px}px)`, opacity: far ? 0 : 0.35 }, { transform: "none", opacity: 1 }],
+      const px = far ? Math.round(this._card.getBoundingClientRect().width) || 300 : 28;
+      const anim = this._card.animate(
+        [far ? { transform: `translateX(${dir > 0 ? px : -px}px)` } : { transform: `translateX(${dir > 0 ? px : -px}px)`, opacity: 0.35 }, far ? { transform: "none" } : { transform: "none", opacity: 1 }],
         { duration: far ? 260 : 220, easing: "ease-out" }
       );
+      if (far) this._clip(false, anim);
     }
   }
 
@@ -1098,13 +1100,23 @@ class MediaSwitcherCard extends HTMLElement {
     if (d.horizontal) this._dragVisual(dx);
   }
 
-  // While you drag, the card follows your finger (a little damped) and fades.
+  // While you drag, the card follows your finger one to one, clipped at its own sides.
+  _clip(on, anim) {
+    const wrap = this.shadowRoot.querySelector(".wrap");
+    if (!wrap) return;
+    wrap.classList.toggle("sliding", on);
+    if (on || !anim) return;
+    // keep clipping until the animation that is running has finished
+    wrap.classList.add("sliding");
+    const off = () => wrap.classList.remove("sliding");
+    anim.finished.then(off, off);
+  }
+
   _dragVisual(dx) {
     const card = this._card;
     if (!card) return;
-    const w = card.getBoundingClientRect().width || 1;
-    card.style.transform = `translateX(${Math.round(dx * 0.6)}px)`;
-    card.style.opacity = String(1 - Math.min(Math.abs(dx) / w, 1) * 0.5);
+    this._clip(true);
+    card.style.transform = `translateX(${Math.round(dx)}px)`;
   }
 
   _motionOk() {
@@ -1115,25 +1127,25 @@ class MediaSwitcherCard extends HTMLElement {
   _settle() {
     const card = this._card;
     if (!card) return;
-    const from = { transform: card.style.transform || "none", opacity: card.style.opacity || "1" };
+    const from = card.style.transform || "none";
     card.style.transform = "";
-    card.style.opacity = "";
-    if (from.transform !== "none" && this._motionOk()) card.animate([from, { transform: "none", opacity: "1" }], { duration: 160, easing: "ease-out" });
+    if (from !== "none" && this._motionOk()) this._clip(false, card.animate([{ transform: from }, { transform: "none" }], { duration: 160, easing: "ease-out" }));
+    else this._clip(false);
   }
 
-  /* A drag that is let go far enough carries on out of view, then the next player slides in. */
+  /* A drag that is let go far enough carries on out of view, then the next player slides in from the other side. */
   _commit(dir) {
     const card = this._card;
     if (!card) return;
-    const from = { transform: card.style.transform || "none", opacity: card.style.opacity || "1" };
+    const from = card.style.transform || "none";
     card.style.transform = "";
-    card.style.opacity = "";
     if (!this._motionOk()) {
+      this._clip(false);
       this._step(dir);
       return;
     }
-    const px = Math.round(card.getBoundingClientRect().width * 0.5);
-    const out = card.animate([from, { transform: `translateX(${dir > 0 ? -px : px}px)`, opacity: "0" }], { duration: 140, easing: "ease-in", fill: "forwards" });
+    const w = Math.round(card.getBoundingClientRect().width) || 300;
+    const out = card.animate([{ transform: from }, { transform: `translateX(${dir > 0 ? -w : w}px)` }], { duration: 160, easing: "ease-in", fill: "forwards" });
     const done = () => {
       out.cancel();
       this._step(dir, true);

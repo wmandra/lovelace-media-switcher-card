@@ -263,15 +263,15 @@ EVALUATE = """async()=>{
   // the card follows the finger while it is down
   {const f=mk({swipe:true,players:swPl});await tick();const el=grab(f);const card=f.shadowRoot.querySelector('ha-card');
    ptr(el,'pointerdown',200,100);ptr(el,'pointermove',150,100);ptr(el,'pointermove',100,100);
-   const op=Number(card.style.opacity);
-   out.swipe_follows=[card.style.transform,op<1&&op>0.5,entOf(f)];
+   const op=card.style.opacity;
+   const wr=f.shadowRoot.querySelector('.wrap');out.swipe_follows=[card.style.transform,op==='',entOf(f),wr.classList.contains('sliding')];
    ptr(el,'pointermove',60,100);const more=card.style.transform;
    ptr(el,'pointerup',60,100);await tick(30);
    const sliding=[card.getAnimations().length>0,entOf(f)];
    await tick(220);
-   out.swipe_slides_in=(()=>{const an=card.getAnimations().filter(x=>!(x instanceof CSSTransition));const k=an.length?an[0].effect.getKeyframes()[0]:{};return [an.length,entOf(f),parseFloat(String(k.transform).replace('translateX(',''))>20,String(k.opacity)]})();
+   out.swipe_slides_in=(()=>{const an=card.getAnimations().filter(x=>!(x instanceof CSSTransition));const k=an.length?an[0].effect.getKeyframes()[0]:{};return [an.length,entOf(f),parseFloat(String(k.transform).replace('translateX(',''))>=Math.round(card.getBoundingClientRect().width),String(k.opacity),f.shadowRoot.querySelector('.wrap').classList.contains('sliding')]})();
    await tick(400);
-   out.swipe_commit=[more,sliding,entOf(f),card.style.transform,card.style.opacity,getComputedStyle(card).opacity,card.getAnimations().filter(x=>!(x instanceof CSSTransition)).length];
+   out.swipe_commit=[more,sliding,entOf(f),card.style.transform,card.style.opacity,getComputedStyle(card).opacity,card.getAnimations().filter(x=>!(x instanceof CSSTransition)).length,wr.classList.contains('sliding')];
    const g=mk({swipe:true,players:swPl});await tick();const gc=g.shadowRoot.querySelector('ha-card');
    ptr(grab(g),'pointerdown',200,100);ptr(grab(g),'pointermove',170,100);const short=gc.style.transform;ptr(grab(g),'pointerup',170,100);await tick(250);
    out.swipe_springs_back=[short,gc.style.transform,gc.style.opacity,entOf(g)];
@@ -802,10 +802,10 @@ async def main():
     t("swipe: starts on the first player", o["swipe_start"], "media_player.appletv")
     t("swipe: left goes to the next player", [o["swipe_left_1"], o["swipe_left_2"]], ["media_player.spotify", "media_player.alexa"])
     t("swipe: wraps around in both directions", [o["swipe_wraps_forward"], o["swipe_wraps_back"], o["swipe_right"]], ["media_player.appletv", "media_player.alexa", "media_player.spotify"])
-    t("swipe: the card follows the finger while it is down, damped, and fades", o["swipe_follows"], ["translateX(-60px)", True, "media_player.appletv"])
-    t("swipe: letting go far enough slides the card out, then the next player in", o["swipe_commit"], ["translateX(-84px)", [True, "media_player.appletv"], "media_player.spotify", "", "", "1", 0])
-    t("swipe: the new player slides in from the side, starting faded out", o["swipe_slides_in"], [1, "media_player.spotify", True, "0"])
-    t("swipe: letting go too early springs the card back", o["swipe_springs_back"], ["translateX(-18px)", "", "", "media_player.appletv"])
+    t("swipe: the card follows the finger one to one while it is down, clipped at its own sides, no fade", o["swipe_follows"], ["translateX(-100px)", True, "media_player.appletv", True])
+    t("swipe: letting go far enough slides the card out, then the next player in", o["swipe_commit"], ["translateX(-140px)", [True, "media_player.appletv"], "media_player.spotify", "", "", "1", 0, False])
+    t("swipe: the new player slides in from the side, starting a full card width away, with no fade, still clipped", o["swipe_slides_in"], [1, "media_player.spotify", True, "undefined", True])
+    t("swipe: letting go too early springs the card back", o["swipe_springs_back"], ["translateX(-30px)", "", "", "media_player.appletv"])
     t("swipe: a cancelled drag springs back too", o["swipe_cancel"], [True, "", "media_player.appletv"])
     t("swipe: a drag on a button or a vertical drag does not move the card", [o["swipe_no_follow_on_button"], o["swipe_no_follow_vertical"]], ["", ""])
     t("swipe: a short drag does nothing", o["swipe_too_short"], ["media_player.spotify", "media_player.spotify"])
