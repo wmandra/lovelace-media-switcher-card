@@ -203,6 +203,7 @@ EVALUATE = """async()=>{
   out.material_plain=mc(mb);
   mw.style.setProperty('--primary-text-color','rgb(1, 2, 3)');
   out.material_menu_text=[cs(mw.shadowRoot.querySelector('.menu'),'color'),mw.shadowRoot.querySelector('ha-card').style.getPropertyValue('--primary-text-color')];
+  out.menu_vars=(()=>{const m=mw.shadowRoot.querySelector('.menu');const before=[cs(m,'backgroundColor'),cs(m,'borderTopLeftRadius')];mw.style.setProperty('--media-switcher-card-menu-background','rgb(9, 8, 7)');mw.style.setProperty('--media-switcher-card-menu-radius','6px');const after=[cs(m,'backgroundColor'),cs(m,'borderTopLeftRadius')];mw.style.removeProperty('--media-switcher-card-menu-background');mw.style.removeProperty('--media-switcher-card-menu-radius');return [before,after]})();
   const mt=mk({transparent:true,players:[{entity:'media_player.spotify',artwork:'material'}]},base({'media_player.spotify':S('playing',{entity_picture:'/art/red.png'})}));await tick(300);
   out.material_transparent=[mt.shadowRoot.querySelector('ha-card').style.getPropertyValue('--primary-text-color'),cs(mt.shadowRoot.querySelector('ha-card'),'backgroundColor')];
   const mo=matCard('/art/red.png');await tick(300);
@@ -774,7 +775,7 @@ async def main():
             "http://card.test/**",
             lambda r: r.fulfill(
                 content_type="text/html",
-                body="<!DOCTYPE html><html><body style='margin:0'><style>:root{--primary-text-color:#eee;--card-background-color:#1c1c1c}ha-card{display:block}ha-icon{display:inline-block;width:24px;height:24px}</style></body></html>",
+                body="<!DOCTYPE html><html><body style='margin:0'><style>:root{--primary-text-color:#eee;--card-background-color:#1c1c1c;--ha-space-1:4px;--ha-space-3:12px;--ha-space-4:16px;--ha-border-radius-md:8px;--ha-font-size-m:14px;--ha-font-weight-medium:500;--ha-color-on-neutral-normal:rgb(1, 2, 3);--ha-color-fill-neutral-quiet-hover:rgba(255,255,255,.1);--ha-color-fill-primary-quiet-resting:rgba(0,128,255,.2);--ha-color-border-neutral-quiet:rgb(60,60,60)}ha-card{display:block}ha-icon{display:inline-block;width:24px;height:24px}</style></body></html>",
             ),
         )
         png = bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360f8ffff3f0005fe02fea7d6a24e0000000049454e44ae426082")
@@ -825,6 +826,7 @@ async def main():
     t("full_cover: a set height wins, and nothing grows while the player is off", [o["art_full_cover_height_set"], o["art_full_cover_off"]], [[False, 200], False])
     t("cover and full_cover get a bottom-up gradient at the scrim strength; material gets none", [o["art_scrim"][1], o["art_scrim"][2], o["art_scrim"][3], o["art_scrim_all"]], [True, "0.6", True, ["\"\"", "none"]])
     t("material: background is the most common colour, text the next one with enough contrast (as the native card)", o["material_red"], ["rgb(200, 40, 40)", "rgb(245, 245, 245)", "rgb(245, 245, 245)"])
+    t("menu: falls back to the card background and HA radius; card variables override both", o["menu_vars"], [["rgb(28, 28, 28)", "8px"], ["rgb(9, 8, 7)", "6px"]])
     t("source and player menus keep the theme text colour, not the material card colour", o["material_menu_text"], ["rgb(1, 2, 3)", "rgb(0, 0, 0)"])
     t("scrim option sets the gradient strength, defaults and per player", [o["art_scrim_option"], o["art_scrim_defaults"]], ["0.8", "0.5"])
     t("material: the colour is the best-scoring one over the whole picture, not its left edge", o["material_edge"], "rgb(200, 40, 40)")

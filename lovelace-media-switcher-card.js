@@ -569,10 +569,10 @@ class MediaSwitcherCard extends HTMLElement {
         .ib:hover{background:rgba(var(--rgb-primary-text-color,127,127,127),.12)}
         .ib:focus-visible{outline:2px solid var(--primary-color)}
         .ib[disabled]{opacity:.4;pointer-events:none}
-        .menu{position:absolute;top:52px;right:8px;min-width:180px;max-width:70vw;max-height:260px;overflow:auto;padding:6px 0;border-radius:12px;background:var(--media-switcher-card-menu-background, var(--primary-background-color, #111));color:var(--msc-text);box-shadow:0 4px 18px rgba(0,0,0,.45);z-index:10}
-        .mi{all:unset;box-sizing:border-box;display:block;width:100%;padding:10px 16px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-        .mi:hover{background:rgba(var(--msc-rgb),.12)}
-        .mi.sel{color:var(--primary-color);font-weight:500}
+        .menu{position:absolute;top:52px;right:8px;min-width:180px;max-width:70vw;max-height:260px;overflow:auto;padding:var(--ha-space-1) 0;border:var(--media-switcher-card-menu-border,1px solid var(--ha-color-border-neutral-quiet));border-radius:var(--media-switcher-card-menu-radius,var(--ha-border-radius-md));background:var(--media-switcher-card-menu-background,var(--card-background-color));-webkit-backdrop-filter:var(--media-switcher-card-menu-backdrop-filter,var(--ha-card-backdrop-filter));backdrop-filter:var(--media-switcher-card-menu-backdrop-filter,var(--ha-card-backdrop-filter));color:var(--media-switcher-card-menu-text-color,var(--ha-color-on-neutral-normal));box-shadow:var(--media-switcher-card-menu-box-shadow,var(--ha-box-shadow-m));z-index:10}
+        .mi{all:unset;box-sizing:border-box;display:block;width:100%;padding:var(--ha-space-3) var(--ha-space-4);font-size:var(--ha-dropdown-font-size,var(--ha-font-size-m));cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .mi:hover{background:var(--media-switcher-card-menu-item-hover-background,var(--ha-color-fill-neutral-quiet-hover))}
+        .mi.sel{background:var(--media-switcher-card-menu-item-selected-background,var(--ha-color-fill-primary-quiet-resting));color:var(--media-switcher-card-menu-item-selected-text-color,var(--primary-color));font-weight:var(--ha-font-weight-medium)}
         .vol{position:absolute;z-index:3;display:flex;align-items:center}
         .zones{position:relative;z-index:2;flex:none;display:grid;grid-template-rows:1fr;opacity:1;color:var(--primary-text-color);--msc-zdur:var(--media-switcher-card-zones-duration, 300ms);transition:grid-template-rows var(--msc-zdur) ease,opacity var(--msc-zdur) ease,background-color .6s}
         .zones.closed{grid-template-rows:0fr;opacity:0}

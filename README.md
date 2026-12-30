@@ -126,7 +126,7 @@ conditions:
     options: { swipe_direction: right }
 ```
 
-Theme variable: `--media-switcher-card-scrim` is the gradient over `cover` and `full_cover` pictures (replaces the `scrim` option's gradient). `--media-switcher-card-menu-background` is the background of the source menu (default: `--primary-background-color`, so it stays solid when your card background is translucent).
+Theme variable: `--media-switcher-card-scrim` is the gradient over `cover` and `full_cover` pictures (replaces the `scrim` option's gradient). The source and player menus read `--media-switcher-card-menu-background` (default `--card-background-color`), `-menu-backdrop-filter` (`--ha-card-backdrop-filter`), `-menu-border` (`1px solid var(--ha-color-border-neutral-quiet)`), `-menu-radius` (`--ha-border-radius-md`), `-menu-box-shadow` (`--ha-box-shadow-m`), `-menu-text-color` (`--ha-color-on-neutral-normal`), `-menu-item-hover-background` (`--ha-color-fill-neutral-quiet-hover`), `-menu-item-selected-background` (`--ha-color-fill-primary-quiet-resting`) and `-menu-item-selected-text-color` (`--primary-color`). Set the background to a solid color if your card background is translucent and the menu must stay readable over artwork.
 
 ## Visual editor
 
