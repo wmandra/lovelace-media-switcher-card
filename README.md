@@ -77,7 +77,7 @@ How the rows fit:
 - With `cover` or `full_cover` artwork, the rows get the picture's colours (the same ones `material` uses) as their background and text colours. With `material` the whole card already has them, and with `none` or `transparent: true` the rows are plain.
 - The rows grow in on every change, but not on the card's first update when the page loads.
 
-Theme variables: `--media-switcher-card-zones-duration` (default `300ms`, the `duration` option wins) and `--media-switcher-card-zone-height` (default `48px`, the height of a row).
+Theme variables for the rows (`--media-switcher-card-zones-duration`, `--media-switcher-card-zone-height`) are in [THEME_VARIABLES.md](THEME_VARIABLES.md).
 
 ## Player options
 
@@ -126,7 +126,7 @@ conditions:
     options: { swipe_direction: right }
 ```
 
-Theme variable: `--media-switcher-card-scrim` is the gradient over `cover` and `full_cover` pictures (replaces the `scrim` option's gradient). The source and player menus read `--media-switcher-card-menu-background` (default `--card-background-color`), `-menu-backdrop-filter` (`--ha-card-backdrop-filter`), `-menu-border` (`1px solid var(--ha-color-border-neutral-quiet)`), `-menu-radius` (`--ha-border-radius-md`), `-menu-box-shadow` (`--ha-box-shadow-m`), `-menu-text-color` (`--ha-color-on-neutral-normal`), `-menu-item-hover-background` (`--ha-color-fill-neutral-quiet-hover`), `-menu-item-selected-background` (`--ha-color-fill-primary-quiet-resting`) and `-menu-item-selected-text-color` (`--primary-color`). Set the background to a solid color if your card background is translucent and the menu must stay readable over artwork.
+Theme variables for the cover scrim and for the source and player menus are in [THEME_VARIABLES.md](THEME_VARIABLES.md). Set the menu background to a solid color if your card background is translucent and the menu must stay readable over artwork.
 
 ## Visual editor
 
@@ -140,4 +140,4 @@ That means the card depends on a few names inside Home Assistant's media control
 
 ## Not built yet
 
-- Tiles that follow the same rules (the `players` list is written to be shared with `entity-control-card`).
+Nothing open. The `players` rules are shared with `entity-control-card`, which has a media tile that follows them.
