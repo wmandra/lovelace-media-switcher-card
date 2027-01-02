@@ -537,6 +537,7 @@ EVALUATE = """async()=>{
 
   // the menu is not clipped by a short card
   const sxClip=mk({height:'100px',switcher:true,players:[{entity:'media_player.appletv',name:'A'},{entity:'media_player.spotify',name:'B'},{entity:'media_player.alexa',name:'C'}]});await tick();
+  sxClip.style.position='fixed';sxClip.style.top='20px';sxClip.style.left='8px';sxClip.style.width='300px';
   sxClip.shadowRoot.querySelector('.more').click();await tick();
   out.menu_unclipped=(()=>{const m=mn(sxClip);const c=sxClip.shadowRoot.querySelector('ha-card').getBoundingClientRect();const r=m.getBoundingClientRect();
     m.querySelector('.mi').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,composed:true}));
@@ -560,6 +561,36 @@ EVALUATE = """async()=>{
   out.power_player_beats_default=pw(p5).hidden;
   upd(p1,{'media_player.appletv':S('unavailable',{supported_features:FEAT.TURN_ON|FEAT.TURN_OFF})});await tick();
   out.power_unavailable_disabled=pw(p1).disabled;
+
+  // ---- menu height: visible rows
+  const many=Array.from({length:12},(_,i)=>'Source '+(i+1));
+  const vr=mk({players:[{entity:'media_player.appletv'}]},base({'media_player.appletv':S('on',{supported_features:FEAT.SELECT_SOURCE,source_list:many,source:'Source 1'})}));await tick();
+  vr.shadowRoot.querySelector('.src').click();await tick();
+  const vrm=vr.shadowRoot.querySelector('.menu');
+  out.rows_default=[Math.round(vrm.clientHeight-8),Math.round(vrm.querySelector('.mi').getBoundingClientRect().height),vrm.scrollHeight>vrm.clientHeight];
+  vr.shadowRoot.querySelector('.src').click();
+  vr.style.setProperty('--media-switcher-card-menu-visible-rows','3');vr.shadowRoot.querySelector('.src').click();await tick();
+  out.rows_three=Math.round(vrm.clientHeight-8);
+  vr.shadowRoot.querySelector('.src').click();
+  vr.style.setProperty('--media-switcher-card-menu-visible-rows','4.5');vr.shadowRoot.querySelector('.src').click();await tick();
+  out.rows_fraction=Math.round(vrm.clientHeight-8);
+  vr.shadowRoot.querySelector('.src').click();
+  vr.style.removeProperty('--media-switcher-card-menu-visible-rows');
+  const vrs=mk({players:[{entity:'media_player.appletv'}]},base({'media_player.appletv':S('on',{supported_features:FEAT.SELECT_SOURCE,source_list:['A','B'],source:'A'})}));await tick();
+  vrs.shadowRoot.querySelector('.src').click();await tick();
+  out.rows_short_list=Math.round(vrs.shadowRoot.querySelector('.menu').clientHeight-8);
+  vrs.shadowRoot.querySelector('.src').click();
+  // placement: below by default, above only near the bottom edge
+  vr.style.position='fixed';vr.style.top='20px';vr.style.left='8px';vr.style.width='300px';
+  const hr=vr.getBoundingClientRect();
+  vr.shadowRoot.querySelector('.src').click();await tick();
+  out.menu_opens_down=(()=>{const r=vrm.getBoundingClientRect();return [r.top>=hr.top+50,r.bottom<=innerHeight]})();
+  vr.shadowRoot.querySelector('.src').click();
+  const vb=mk({players:[{entity:'media_player.appletv'}]},base({'media_player.appletv':S('on',{supported_features:FEAT.SELECT_SOURCE,source_list:many,source:'Source 1'})}));await tick();
+  vb.style.position='fixed';vb.style.left='8px';vb.style.width='300px';vb.style.top=(innerHeight-120)+'px';
+  vb.shadowRoot.querySelector('.src').click();await tick();
+  out.menu_opens_up_near_bottom=(()=>{const r=vb.shadowRoot.querySelector('.menu').getBoundingClientRect();const h=vb.getBoundingClientRect();return [r.bottom<=h.top+9,r.top>=0,r.height>90]})();
+  vb.shadowRoot.querySelector('.src').click();vb.remove();
 
   // ---- source picker
   const sp=mk({players:[{entity:'media_player.appletv'}]});await tick();
@@ -949,6 +980,11 @@ async def main():
     t("margin: pixels, shorthand, negatives", o["margin_values"], ["0px", "-16px", "0px", "8px", "4px/8px"])
     t("a negative right margin makes the card 16px wider (the bleed)", o["margin_bleed"], [16])
     t("menus sit outside the card, so a short card does not cut them off; a press inside keeps them open", o["menu_unclipped"], [True, True, True, False])
+    t("menu: shows 5 rows of 40px by default and scrolls", o["rows_default"], [200, 40, True])
+    t("menu: the visible-rows variable sets the height", [o["rows_three"], o["rows_fraction"]], [120, 180])
+    t("menu: a short list is only as tall as its options", o["rows_short_list"], 80)
+    t("menu: opens below the button when there is room", o["menu_opens_down"], [True, True])
+    t("menu: opens above near the bottom edge, and stays on screen", o["menu_opens_up_near_bottom"], [True, True, True])
     t("switcher: the button toggles its menu", o["sw_toggle"], True)
     t("no switcher: the dots stay", o["sw_off"], [False, "more", "mdi:dots-vertical"])
     t("switcher: label is name, then friendly name, then entity", [o["sw_label_order"], o["sw_label_friendly"]], [["Kitchen"], ["Spot"]])

@@ -549,7 +549,7 @@ class MediaSwitcherCard extends HTMLElement {
     const sized = c.height ? "100%" : "auto";
     this.shadowRoot.innerHTML = `
       <style>
-        :host{display:block;position:relative;${c.margin ? `margin:${c.margin};` : ""}--msc-text:var(--primary-text-color);--msc-rgb:var(--rgb-primary-text-color,127,127,127)}
+        :host{display:block;position:relative;${c.margin ? `margin:${c.margin};` : ""}--msc-text:var(--primary-text-color);--msc-mrow:var(--ha-space-10,40px);--msc-rgb:var(--rgb-primary-text-color,127,127,127)}
         ha-card{${chrome}transition:background-color .6s;display:flex;flex-direction:column;position:relative;box-sizing:border-box;overflow:hidden;${c.width ? `width:${c.width};max-width:100%;` : ""}${c.height ? `height:calc(${c.height} + var(--msc-grow, 0px));` : ""}--msc-bg:var(--ha-card-background, var(--card-background-color, #1c1c1c))}
         .art{position:absolute;inset:0 0 var(--msc-zones, 0px) 0;pointer-events:none;opacity:0;transition:opacity .6s}
         .art.on{opacity:1}
@@ -569,8 +569,8 @@ class MediaSwitcherCard extends HTMLElement {
         .ib:hover{background:rgba(var(--rgb-primary-text-color,127,127,127),.12)}
         .ib:focus-visible{outline:2px solid var(--primary-color)}
         .ib[disabled]{opacity:.4;pointer-events:none}
-        .menu{position:absolute;top:52px;right:8px;min-width:180px;max-width:70vw;max-height:260px;overflow:auto;padding:var(--ha-space-1) 0;border:var(--media-switcher-card-menu-border,1px solid var(--ha-color-border-neutral-quiet));border-radius:var(--media-switcher-card-menu-radius,var(--ha-border-radius-md));background:var(--media-switcher-card-menu-background,var(--card-background-color));-webkit-backdrop-filter:var(--media-switcher-card-menu-backdrop-filter,var(--ha-card-backdrop-filter));backdrop-filter:var(--media-switcher-card-menu-backdrop-filter,var(--ha-card-backdrop-filter));color:var(--media-switcher-card-menu-text-color,var(--ha-color-on-neutral-normal));box-shadow:var(--media-switcher-card-menu-box-shadow,var(--ha-box-shadow-m));z-index:10}
-        .mi{all:unset;box-sizing:border-box;display:block;width:100%;padding:var(--ha-space-3) var(--ha-space-4);font-size:var(--ha-dropdown-font-size,var(--ha-font-size-m));cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .menu{position:absolute;top:52px;right:8px;min-width:180px;max-width:70vw;max-height:calc(var(--media-switcher-card-menu-visible-rows,5) * var(--msc-mrow));overflow:auto;padding:var(--ha-space-1) 0;border:var(--media-switcher-card-menu-border,1px solid var(--ha-color-border-neutral-quiet));border-radius:var(--media-switcher-card-menu-radius,var(--ha-border-radius-md));background:var(--media-switcher-card-menu-background,var(--card-background-color));-webkit-backdrop-filter:var(--media-switcher-card-menu-backdrop-filter,var(--ha-card-backdrop-filter));backdrop-filter:var(--media-switcher-card-menu-backdrop-filter,var(--ha-card-backdrop-filter));color:var(--media-switcher-card-menu-text-color,var(--ha-color-on-neutral-normal));box-shadow:var(--media-switcher-card-menu-box-shadow,var(--ha-box-shadow-m));z-index:10}
+        .mi{all:unset;box-sizing:border-box;display:block;width:100%;height:var(--msc-mrow);line-height:var(--msc-mrow);padding:0 var(--ha-space-4);font-size:var(--ha-dropdown-font-size,var(--ha-font-size-m));cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
         .mi:hover{background:var(--media-switcher-card-menu-item-hover-background,var(--ha-color-fill-neutral-quiet-hover))}
         .mi.sel{background:var(--media-switcher-card-menu-item-selected-background,var(--ha-color-fill-primary-quiet-resting));color:var(--media-switcher-card-menu-item-selected-text-color,var(--primary-color));font-weight:var(--ha-font-weight-medium)}
         .vol{position:absolute;z-index:3;display:flex;align-items:center}
@@ -896,8 +896,31 @@ class MediaSwitcherCard extends HTMLElement {
     this._menuKind = kind;
     this._menuOpen = true;
     this._fillMenu();
-    this.shadowRoot.querySelector(".menu").hidden = false;
+    const menu = this.shadowRoot.querySelector(".menu");
+    menu.hidden = false;
+    this._placeMenu(menu);
     document.addEventListener("pointerdown", this._onDocDown, true);
+  }
+
+  // Opens below the button. It opens above only when it does not fit below and there is more room above,
+  // and the height is limited to the room on the side it opens to (but never under 96px).
+  _placeMenu(menu) {
+    menu.style.maxHeight = "";
+    menu.style.top = "";
+    menu.style.bottom = "";
+    const cap = parseFloat(getComputedStyle(menu).maxHeight);
+    const want = Math.min(menu.scrollHeight, isFinite(cap) ? cap : menu.scrollHeight);
+    const host = this.getBoundingClientRect();
+    const gap = 8;
+    const below = window.innerHeight - (host.top + 52) - gap;
+    const above = host.top + 8 - gap;
+    const down = below >= want || below >= above;
+    const room = Math.max(96, down ? below : above);
+    if (isFinite(cap) && room < cap) menu.style.maxHeight = `${Math.floor(room)}px`;
+    if (!down) {
+      menu.style.top = "auto";
+      menu.style.bottom = "calc(100% - 8px)";
+    }
   }
 
   _closeMenu() {
